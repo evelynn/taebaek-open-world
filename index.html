@@ -15,7 +15,7 @@
 #c{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none;touch-action:none;transition:opacity .9s}body[data-wait]{background:linear-gradient(#7fa6c4,#cfd8d6 56%,#7c8a66 56.4%,#3a4530)}body[data-wait] #c{opacity:0}#wait{display:none}body[data-wait] #wait{display:block;position:fixed;right:clamp(16px,3vw,40px);bottom:clamp(16px,3vw,36px);z-index:21;margin:0;padding:8px 14px;border-radius:4px;background:rgba(20,16,10,.62);color:#fff;font-weight:700;font-size:15px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
-<meta name="taebaek-build" content="20d2d9403c">
+<meta name="taebaek-build" content="92e015270e">
 <script type="importmap">{
   "imports": {
     "three": "./vendor/three/build/three.module.js",
@@ -40,7 +40,9 @@
     "./js/game.js": "./js/game.js?v=c1cd08966e",
     "./js/render.js": "./js/render.js?v=f0503b5e42",
     "./js/map.js": "./js/map.js?v=fa8a8e4f3f",
-    "./js/lost.js": "./js/lost.js?v=2e5d8644a0"
+    "./js/rooms.js": "./js/rooms.js?v=ae99dcfb0b",
+    "./js/trees.js": "./js/trees.js?v=874064a0a7",
+    "./js/lost.js": "./js/lost.js?v=6dd0a40037"
   }
 }</script>
 </head>
@@ -159,39 +161,82 @@ body[data-cine]::before{content:"";position:fixed;inset:0 0 auto;height:9vh;back
 <div id="dlg" role="dialog" aria-live="polite" hidden><b id="dn"></b><p id="dt"></p><div id="db"></div></div>
 <div id="card" role="status" hidden></div>
 <div id="vf" hidden><i></i><i></i><i></i><i></i><span id="vt"></span><div class="vb"><button id="vx">끝내기</button><button id="vs" aria-label="사진 찍기"></button></div><span id="vh">클릭 또는 Enter 촬영 · WASD 이동 · 휠 확대 · P 끝내기</span><div id="vfl"></div></div>
-<script>
-(()=>{const say=m=>{const l=document.getElementById('lt'),b=document.getElementById('load');b.hidden=false;l.textContent=m;if(!document.getElementById('again')){const k=document.createElement('button');k.id='again';k.className='big';k.textContent='다시 불러오기';k.onclick=()=>location.reload();b.append(k)}};
-self.bootFail=m=>say(m||'3D 화면을 켜지 못했습니다. 최신 Chrome이나 Edge로 열어 주세요.');setTimeout(()=>{if(!self.booted)self.bootFail()},20000)})();
-</script>
 <link rel="stylesheet" href="js/mobile.css?v=7ef029ab53">
+<style>
+body[data-mode="error"] #load{z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:20px;padding:22px}
+body[data-mode="error"] #load .loading{position:static;transform:none;justify-content:center}
+body[data-mode="error"] #lt{max-width:100%;text-align:center;line-height:1.65;word-break:keep-all;overflow-wrap:anywhere}
+#again{min-height:48px;padding:12px 24px;background:#ffefd0;color:#151e24;border:0;border-radius:8px;font-size:16px;font-weight:700;cursor:pointer}
+@media(max-height:480px){body[data-mode="error"] .wordmark{display:none}}
+</style>
 <script>
-// The shared link stays fixed. Only its HTML selects the current asset hashes.
 (() => {
-  const url = new URL(location.href);
-  if (url.origin !== 'https://evelynn.github.io' || url.searchParams.get('v') !== '20d2d9403c') return;
-  // A replacement document gets one attempt, even if a cache is out of sync.
-  if (url.searchParams.has('_tbBuild')) {
+  // Clean up the old release's temporary link without requesting another page.
+  if (location.search.includes('_tbBuild=')) {
+    const url = new URL(location.href);
     url.searchParams.delete('_tbBuild');
     history.replaceState(history.state, '', url);
-    return;
   }
-  const build = document.querySelector('meta[name="taebaek-build"]').content;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5000);
-  addEventListener('pagehide', () => controller.abort(), {once:true});
-  // Revalidate in parallel. Never interrupt play or make startup depend on the network check.
-  fetch(url, {cache:'no-cache', mode:'same-origin', signal:controller.signal})
-    .then(response => response.ok && !response.redirected ? response.text() : '')
-    .then(html => {
-      const next = html.match(/<meta name="taebaek-build" content="([a-f0-9]{10})">/)?.[1];
-      if (!next || next === build || controller.signal.aborted || document.body.dataset.mode !== 'load') return;
-      url.searchParams.set('_tbBuild', next);
-      location.replace(url);
-    })
-    .catch(() => {}) // A cached game can still start offline.
-    .finally(() => clearTimeout(timer));
+  const byId = id => document.getElementById(id);
+  const key = 'taebaek-starting';
+  let timer;
+  const clear = () => {
+    clearTimeout(timer);
+    try { if (sessionStorage.getItem(key) === 'busy') sessionStorage.removeItem(key); } catch {}
+  };
+  self.bootDone = () => {
+    if (self.bootFailed) return;
+    self.ready = 1;
+    clear();
+  };
+  self.bootFail = (message, light = false) => {
+    if (self.bootFailed) return;
+    self.bootFailed = true;
+    self.ready = 0;
+    clear();
+    if (document.pointerLockElement) { try { document.exitPointerLock(); } catch {} }
+    delete document.body.dataset.wait;
+    document.body.dataset.mode = 'error';
+    byId('title').hidden = true;
+    byId('load').hidden = false;
+    byId('percent').hidden = byId('bar').parentNode.hidden = true;
+    byId('lt').textContent = message || '게임 파일을 열지 못했습니다. 인터넷 연결과 브라우저 버전을 확인해 주세요.';
+    const retry = document.createElement('button');
+    retry.id = 'again';
+    retry.textContent = light ? '저사양으로 다시 시작' : '다시 불러오기';
+    retry.onclick = () => {
+      if (retry.disabled) return;
+      retry.disabled = true;
+      if (light) {
+        try { sessionStorage.setItem(key, 'light'); }
+        catch { try { localStorage.setItem('taebaek-q', 'mobile'); } catch {} }
+      }
+      location.reload();
+    };
+    byId('lt').parentNode.append(retry);
+  };
+  self.bootProgress = () => {
+    clearTimeout(timer);
+    if (!self.ready && !self.bootFailed && !document.hidden) {
+      timer = setTimeout(() => self.bootFail('시작이 지연되고 있습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.', true), 90000);
+    }
+  };
+  // A browser may restore a tab killed during startup without firing pagehide.
+  // Stop before allocating the same scene again until the player opts in.
+  try {
+    const last = sessionStorage.getItem(key);
+    self.safeStart = last === 'light';
+    if (last === 'busy') {
+      self.bootFail('이전 실행이 준비 도중 중단되었습니다. 저사양으로 시작할 수 있습니다.', true);
+      return;
+    }
+    sessionStorage.setItem(key, 'busy');
+  } catch {}
+  addEventListener('pagehide', clear);
+  document.addEventListener('visibilitychange', self.bootProgress);
+  self.bootProgress();
 })();
 </script>
-<script type="module" src="js/main.js?v=983f187601" onerror="bootFail()"></script>
+<script type="module" src="js/main.js?v=92e015270e" onerror="bootFail()"></script>
 </body>
 </html>
