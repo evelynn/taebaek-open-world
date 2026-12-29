@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>태백 오픈월드</title>
-<link rel="canonical" href="https://evelynn.github.io/taebaek-open-world/?v=20d2d9403c">
+<link rel="canonical" href="https://evelynn.github.io/taebaek-open-world/">
 <meta name="claude:search" content="태백시 황지동 일대를 실제 지도와 고도로 재현한 브라우저 3D 오픈월드 게임입니다. 걷고, 차를 몰고, 기차를 타고, 가게와 사람을 만나며 배달과 택시 일을 할 수 있습니다. GTA처럼 자유롭게 돌아다니는 방식이며 계절, 날씨, 시간을 바꿀 수 있습니다. Open-world driving and walking sandbox of a Korean mountain town.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="fonts.css">
@@ -171,11 +171,16 @@ body[data-mode="error"] #lt{max-width:100%;text-align:center;line-height:1.65;wo
 </style>
 <script>
 (() => {
-  // Clean up the old release's temporary link without requesting another page.
-  if (location.search.includes('_tbBuild=')) {
-    const url = new URL(location.href);
-    url.searchParams.delete('_tbBuild');
-    history.replaceState(history.state, '', url);
+  // Old bookmarks share this document. Clean the address without reloading the game.
+  if (location.origin === 'https://evelynn.github.io' && location.pathname === '/taebaek-open-world/' && location.search) {
+    try {
+      const url = new URL(location.href);
+      const legacy = ['v', 'fix', '_tbBuild'];
+      if (legacy.some(key => url.searchParams.has(key))) {
+        for (const key of legacy) url.searchParams.delete(key);
+        history.replaceState(history.state, '', url);
+      }
+    } catch { /* Sandboxed browsers can block history changes. Keep starting. */ }
   }
   const byId = id => document.getElementById(id);
   const key = 'taebaek-starting';

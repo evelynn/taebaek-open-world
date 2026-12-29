@@ -1,6 +1,6 @@
 # 태백 오픈월드
 
-[최신 버전 플레이](https://evelynn.github.io/taebaek-open-world/?v=20d2d9403c) · [시작 화면](previews/highland/title1.jpg) · [태백역](previews/highland/walk.jpg) · [야경](previews/highland/night.jpg)
+[최신 버전 플레이](https://evelynn.github.io/taebaek-open-world/) · [시작 화면](previews/highland/title1.jpg) · [태백역](previews/highland/walk.jpg) · [야경](previews/highland/night.jpg)
 
 위 링크를 즐겨찾기에 저장하면 다음 업데이트 후에도 같은 주소로 게임을 열 수 있습니다.
 
