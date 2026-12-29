@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>태백 한 바퀴 · 거리와 교차로</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101b22;color:#eff3f3;font:16px/1.6 "Malgun Gothic",sans-serif;word-break:keep-all}
+main{width:min(1180px,94%);margin:32px auto 70px}
+header,nav,footer,.line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,footer,.line{justify-content:space-between}
+h1,h2,p,figure{margin:0}h1{font-size:clamp(26px,4vw,42px);letter-spacing:-.055em}h2{margin:38px 0 10px}
+small,output{color:#96e3cd;font:600 13px monospace;letter-spacing:.1em}
+a{color:#99e6d5;text-underline-offset:4px}
+nav{margin:20px 0 14px;gap:6px}
+button{cursor:pointer;padding:9px 14px;border:1px solid #42555e;border-radius:6px;background:#192b35;color:#eff6f7;font:inherit}
+button:hover,button[aria-pressed=true]{background:#a2e6d6;color:#092b2c}
+#stage{position:relative;isolation:isolate;overflow:hidden;border-radius:12px;background:#24343c;aspect-ratio:2.2;touch-action:pan-y;cursor:grab}
+#stage:active{cursor:grabbing}
+#eye{position:absolute;inset:0}
+#ring{position:absolute;left:50%;top:50%;transform-style:preserve-3d}
+#ring img{position:absolute;left:-620px;top:-370px;backface-visibility:hidden;pointer-events:none;user-select:none;clip-path:polygon(18% 0,82% 0,85% 100%,15% 100%)}
+#stage button{position:absolute;top:calc(50% - 24px);left:10px;background:#071d29ad;border-radius:50%;width:46px;height:46px;padding:0;font-size:24px;color:white;border-color:#fff8}
+#stage #right{left:auto;right:10px}
+output{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);background:#10212acc;padding:5px 12px;border-radius:20px}
+.line{margin:14px 0;color:#c1cfd6}
+#details,#roads{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+figure img{display:block;border-radius:7px;width:100%}figcaption{margin:6px 0 9px;color:#c9d8dd;font-size:14px}
+#roads{grid-template-columns:repeat(2,1fr)}
+#roads img{aspect-ratio:1.68;object-fit:cover}
+footer{margin-top:30px;padding-top:18px;border-top:1px solid #43555d}
+@media(max-width:710px){main{margin-top:16px}#stage{aspect-ratio:1.25}#details{grid-template-columns:1fr 1fr}#roads{grid-template-columns:1fr}button{font-size:14px;padding:7px 10px}#stage button{width:36px;height:36px;top:calc(50% - 18px)}}
+</style>
+<main>
+<header><div><small>TAEBAEK　/　360°</small><h1>태백 한 바퀴</h1></div>
+<a href="../../resource/places/index.html">지도에 표시된 117곳 ↗</a></header>
+<nav aria-label="촬영 위치"></nav>
+<section id="stage" tabindex="0" aria-label="게임 속 거리 전경. 드래그하거나 좌우 방향키로 회전하세요.">
+<div id="eye"><div id="ring"></div></div>
+<button id="left" aria-label="왼쪽으로 회전">‹</button><button id="right" aria-label="오른쪽으로 회전">›</button>
+<output></output>
+</section>
+<div class="line"><p>게임 화면을 좌우로 끌거나 방향키로 둘러보세요.</p><a id="kakao" target="_blank" rel="noopener">같은 방향의 카카오 로드뷰 ↗</a></div>
+<p id="caption"></p>
+<h2>거리에서 보이는 모습</h2><div id="details"></div>
+<h2>교차로와 상단 안내표지</h2>
+<p>교차로 사진에 마우스를 올리거나 버튼을 눌러 수정 전과 비교하세요.</p>
+<nav><button id="swap" aria-pressed="false">수정 전 보기</button></nav><div id="roads"></div>
+<footer><span>각 지점의 게임 화면 6장을 연결했습니다. 실제 촬영 위치와 시야각은 조금씩 다릅니다.</span><a href="../taebaek/index.html">옥상과 사계절 보기 ↗</a></footer>
+</main>
+<script src="tour.js"></script>
+</html>

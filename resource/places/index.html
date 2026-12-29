@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>태백 · 지도 대조 기록</title>
+<link rel="stylesheet" href="../../fonts.css">
+<style>
+*{box-sizing:border-box}
+body{--sea:#155750;--paper:#f6f4ed;margin:0;background:var(--paper);color:#213431;font:15px/1.6 'Noto Sans KR',sans-serif;word-break:keep-all}
+header{background:#143c39;color:white;padding:38px max(5vw,18px) 32px}
+h1{font-size:clamp(26px,4vw,44px);margin:0 0 10px;letter-spacing:-.05em}
+p{margin:0}
+header p{color:#d6e7dc;font-size:14px}
+nav{padding:15px max(5vw,18px);display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-bottom:1px solid #d6d7ca;background:var(--paper);position:sticky;top:0;z-index:1}
+input,select{font:inherit;min-height:42px;border:1px solid #afbfb6;border-radius:6px;background:white;color:inherit;padding:6px 12px}
+input{flex:1;min-width:145px;max-width:420px}
+output{margin-left:auto;color:var(--sea);font-weight:bold}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(315px,100%),1fr));gap:22px;padding:28px max(5vw,18px)}
+article{border:1px solid #dadbd2;background:white;border-radius:10px;overflow:hidden;display:flex;flex-direction:column;scroll-margin-top:135px}
+article:target{outline:3px solid #318575}
+article div{padding:14px 19px}
+article p{color:#43544f;font-size:14px;margin:6px 0}
+h2{font-size:19px;line-height:1.35;margin:6px 0 9px;letter-spacing:-.04em}
+img{display:block;width:100%;aspect-ratio:8/5;object-fit:cover;background:#dae1da}
+small{font-weight:700;color:#136559}
+.caution{color:#90551b}
+a{color:var(--sea);text-underline-offset:4px}
+footer{margin-top:auto;display:flex;flex-wrap:wrap;gap:12px;padding:13px 19px;border-top:1px solid #ecece7;font-size:14px;font-weight:bold}
+details{margin:6px 16px 16px;border:1px solid #d4e4de;border-radius:8px;background:#f4f9f6;font-size:13px}
+summary{cursor:pointer;min-height:42px;line-height:1.45;padding:12px;color:#12574d;font-weight:700}
+summary span{float:right;font-variant-numeric:tabular-nums;font-weight:500}
+details p{margin:0 12px 10px;font-size:13px}
+details a{display:grid;grid-template-columns:51px 1fr 16px;align-items:center;gap:6px;text-decoration:none;padding:9px 11px;border-top:1px solid #d7e4df;min-height:43px}
+details a:hover,details a:focus-visible{background:#daeae3}
+details a:after{content:'↗';text-align:right}
+details a span{color:#334941}
+details a b{font-variant-numeric:tabular-nums}
+details a.extra{display:flex;justify-content:space-between;font-weight:700}
+details[open]{box-shadow:0 3px 10px #11362908}
+aside{padding:12px 5vw 36px;font-size:13px;color:#52675d}
+@media(max-width:540px){nav{position:static}input{flex-basis:100%}select{font-size:14px;flex:auto}}
+</style>
+<header>
+<h1>태백 · 117곳의 360° 거리 대조</h1>
+<p>각 카드에서 <b>실제 거리 360°</b>를 열고 방향을 선택하면 카카오맵에서 그 방향으로 시작합니다. 좌우로 돌려 보세요.</p>
+<p>지도에 이름이 있는 건물 102곳과 시설·지형 15곳을 살펴봤습니다. 그림을 누르면 게임 화면을 확대할 수 있습니다.</p>
+<p>여섯 방향은 한 촬영 지점에서 바라본 주변입니다. 촬영 시기와 가림에 따라 본체가 보이지 않는 곳도 있습니다. 산봉우리는 인근 도로에서 확인했습니다.</p>
+</header>
+<nav aria-label="시설 찾기">
+<input id="search" type="search" placeholder="장소·주변 풍경 검색" aria-label="장소와 주변 풍경">
+<select id="status" aria-label="확인 단계"><option value="">전체 기록</option></select>
+<select id="filter" aria-label="반영 구분"><option value="">전체 장소</option><option>건물만</option><option>수정한 곳</option><option>유지한 곳</option></select>
+<output id="count"></output>
+</nav>
+<main></main>
+<aside>게임 지도 데이터 © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap 기여자</a> · Overture Maps. 주변 관찰은 카카오맵 로드뷰를 참고했으며 실제 거리 사진은 포함하지 않았습니다. 외부 지도와 로드뷰를 열 때만 인터넷이 필요합니다.</aside>
+<script src="catalog.js"></script>
+<script src="around.js"></script>
+<script>
+const find=s=>document.querySelector(s), list=find('main'), statusBox=find('#status');
+for(const level of new Set(places.map(p=>p.level)))statusBox.add(new Option(level,level));
+const tours={'물방울 조형물':1,b228:0,b6365:0,b6066:2,b6072:2,b116:3,b93:4,b282:4,'황지연못':5,b672:6};
+function roadview(id,pan){
+  return 'https://map.kakao.com/?panoid='+id+'&pan='+pan+'&tilt=3&zoom=0&map_type=TYPE_MAP&map_attribute=ROADVIEW';
+}
+function directions(p){
+  const r=around[p.key];
+  const link=(id,pan,body,cls='bearing')=>'<a class="'+cls+'" target="_blank" rel="noopener noreferrer" href="'+roadview(id,pan)+'">'+body+'</a>';
+  const rows=r.views.map((v,j)=>link(r.id,j*60,'<b>'+j*60+'°</b><span>'+v+'</span>')).join('');
+  const extra=r.extra ? link(r.extra[0],r.extra[1],r.extra[2],'extra') : '';
+  return '<details><summary>실제 거리 360°<span>6방향</span></summary>'+
+    '<p>촬영점에서 지도 핀까지 약 '+r.d.toLocaleString('ko-KR')+'m · 방위각 '+r.ang+'°<br>북쪽 0°에서 시계 방향으로 회전</p>'+
+    (r.note?'<p class="caution">'+r.note+'</p>':'')+rows+extra+'</details>';
+}
+function render(){
+  const match=find('#search').value.trim().replaceAll(' ','').toLowerCase();
+  const rows=places.filter(p=>
+    [p.name,...around[p.key].views].join(' ').replaceAll(' ','').toLowerCase().includes(match) &&
+    (!statusBox.value || statusBox.value===p.level) &&
+    [true,p.building>=0,!!p.result,!p.result][find('#filter').selectedIndex]);
+  list.replaceChildren();
+  find('#count').textContent=rows.length+' / '+places.length+'곳';
+  if(!rows.length)list.textContent='조건에 맞는 장소가 없습니다.';
+  for(const p of rows){
+    const art=document.createElement('article'),src=encodeURIComponent(p.key)+'.jpg';
+    art.id=p.key;
+    art.innerHTML=`<a href="${src}" target="_blank" rel="noopener"><img src="${src}" loading="lazy" alt="${p.name} 게임 화면 확대"></a>
+      <div><small class="${/일부|보류/.test(p.level)?'caution':''}">${p.level} · ${p.result?'수정':'유지'}</small>
+      <h2>${p.name}</h2><p>${p.observation}</p>${p.result?'<p><b>반영</b>　'+p.result+'</p>':''}</div>
+      ${directions(p)}
+      <footer>${p.link?'<a target="_blank" rel="noopener noreferrer" href="'+p.link+'">카카오 로드뷰 ↗</a>':''}
+      <a target="_blank" rel="noopener noreferrer" href="https://map.kakao.com/link/map/${encodeURIComponent(p.name)},${p.latlon}">지도 ↗</a>
+      <a target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/#map=19/${p.latlon.replace(',','/')}">OSM ↗</a>
+      ${p.key in tours?'<a href="../../previews/streets/index.html#'+tours[p.key]+'">게임 파노라마 ↗</a>':''}
+      ${p.sky?'<a target="_blank" rel="noopener noreferrer" href="'+p.sky+'">스카이뷰 ↗</a>':''}
+      ${p.roof?'<a href="../../previews/taebaek/index.html#'+p.roof+'">옥상 확대 ↗</a>':''}
+      ${p.source?'<a target="_blank" rel="noopener noreferrer" href="'+p.source+'">'+p.label+' ↗</a>':''}</footer>`;
+    list.append(art);
+  }
+}
+function jump(){
+  const id=decodeURIComponent(location.hash.slice(1));
+  const card=document.getElementById(id);
+  if(!card?.matches('article'))return;
+  const detail=card.querySelector('details');
+  detail.open=true;
+  detail.scrollIntoView({block:'center'});
+}
+find('nav').addEventListener('input',render);
+window.addEventListener('hashchange',jump);
+render();jump();
+</script>
+</html>

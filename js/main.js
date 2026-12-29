@@ -1,0 +1,96 @@
+// main.js — boot order, input wiring, the frame loop
+import { THREE, G, V3, SHADE, makeNoise, clamp, lerp, canvasTex } from './core.js';
+import { loadWorld, W, heightAt, roadD } from './world.js';
+import { Sky } from './sky.js';
+import { Terrain } from './terrain.js';
+import { Buildings } from './buildings.js';
+import { Roads, Rivers, Rail } from './infra.js';
+import { Trees } from './trees.js';
+import { Clutter } from './clutter.js';
+import { bakeDetail, bakeSky, loadPhotos } from './detail.js';
+import { GI } from './gi.js';
+import { Mirror } from './mirror.js';
+import { initPhys, PH, dropCar } from './phys.js';
+import { Festival } from './festival.js';
+import {events} from './seasonScenes.js';
+import {highland} from './highland.js';
+import { Korea } from './korea.js';
+import { Overpass } from './overpass.js';
+import { Edges } from './edges.js';
+import { Trim } from './trim.js';
+import { Schools } from './schools.js';
+import { TownLights } from './lights.js';
+import { Landmarks } from './landmarks.js';
+import { Fleet, Traffic, Train, makeVehicle, drive } from './vehicles.js';
+import { Crowd, Player, Figure, dressAll, loadPeople } from './people.js';
+import { FOLK } from './rooms.js';
+import { Render, PRESETS } from './render.js';
+import { Mem, sunMap } from './mem.js';
+import { first, rest } from './later.js';
+import { watchContext, comeBack } from './lost.js';
+import { eye } from './town.js';
+import { Air } from './air.js';
+import { MapUI } from './map.js';
+import { Audio_ } from './audio.js';
+import { Game } from './game.js';
+import { UI, touchControls } from './ui.js';
+
+self.booted = 1;
+const V2 = new THREE.Vector2(), $ = i => document.getElementById(i), T0 = performance.now();
+const bar = (v, t) => { $('bar').style.width = v * 100 + '%'; $('percent').value = Math.round(v * 100) + '%'; if (t) $('lt').textContent = t; };
+const breathe = () => new Promise(r => setTimeout(r, 16));
+const T_ = (n, f) => { const a = performance.now(), r = f(); performance.measure(n, { start: a, end: performance.now() }); return r; };
+async function boot() {
+  let qk = 'high', auto = 0; try { qk = localStorage.getItem('taebaek-q') || ''; } catch { } if (!PRESETS[qk]) qk = matchMedia('(pointer:coarse)').matches ? 'low' : (auto = 1, 'mid'); if (self.__TEST) qk = self.__Q || 'high'; let q = { ...PRESETS[qk] };
+  bar(.02, '지도를 펼치는 중'); const fonts = Promise.race([Promise.all(['64px "Black Han Sans"', '64px "Do Hyeon"', '64px "Jua"', '900 64px "Noto Sans KR"', '700 64px "Noto Sans KR"'].map(f => document.fonts.load(f, '태백역황지연못').catch(() => { }))), new Promise(r => setTimeout(r, 4500))]);
+  const physP = initPhys().catch(e => console.warn('physics engine', e)); const photoP = q.det > 600 ? loadPhotos() : Promise.resolve({}); await Promise.all([loadWorld(v => bar(.02 + v * .4)), loadPeople()]); const photos = await photoP; bar(.44, '산줄기를 세우는 중'); await breathe(); G.uNoise.value = T_('makeNoise', () => makeNoise(512)); const canvas = $('c'), R = new Render(canvas, q), scene = R.scene, r = R.r; if (!r.capabilities.isWebGL2) throw new Error('webgl2');
+  const sky = T_('newSkyscener', () => new Sky(scene, r)); sunMap(sky.sun, q.sh, r); sky.shR = q.shR; sky.pen = q.pen; let sv; try { sv = JSON.parse(localStorage.getItem('taebaek-v1')); } catch { } sky.setSeason(sv && sv.se || 'autumn'); sky.setWeather('clear');
+  T_('bakeDetailrqde', () => bakeDetail(r, q.det, photos)); const ter = T_('newTerrainscen', () => new Terrain(scene, r, q)); bar(.54, '집을 짓는 중'); await fonts; await breathe(); const B = T_('newBuildingssc', () => new Buildings(scene, q)); bar(.64, '철길을 놓는 중'); await breathe(); const sp = W.poi.find(p => p[0] === 'station'); W.stationAt = (x, z, r = 108) => Math.hypot(x - sp[2], z - sp[3]) < r; const rail = new Rail(scene); const lmk = T_('newLandmarkssc', () => (W.lowq = q.trees < .5, W.pondQuality=q.mir, new Landmarks(scene, B, rail))); T_('Bfinish', () => B.finish()); G.uFx.value = q.ao || q.bloom ? 1 : 0; bar(.74, '길을 닦는 중'); await breathe(); const roads = T_('newRoadsscene', () => new Roads(scene)), ovp = T_('newOverpass', () => new Overpass(scene)), _sk = T_('bakeSkyrqsky', () => bakeSky(r, q.sky)), rivers = T_('newRiversscene', () => new Rivers(scene)), clutter = T_('newClutterscen', () => new Clutter(scene)), _cl = W.clutter = clutter, edges = W.edges = T_('newEdges', () => new Edges(scene)), trim = T_('newTrimscene', () => new Trim(scene)), sch = W.schools = T_('newSchools', () => new Schools(scene)), kor = T_('newKorea', () => new Korea(scene, roads)), _nm = ovp.names?.forEach(([n, x, y, z, a]) => lmk.board(canvasTex(256, 128, (c, w, h) => { c.fillStyle = '#4a3a22'; c.fillRect(0, 0, w, h); c.strokeStyle = '#a98c55'; c.lineWidth = 6; c.strokeRect(6, 6, w - 12, h - 12); c.fillStyle = '#d9bd80'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '900 62px "Noto Serif KR","Noto Sans KR",serif'; c.fillText(n, w / 2, h / 2 + 4); }), x, y, z, .56, .28, a)), town = T_('newTownLightss', () => new TownLights(scene, [...roads.lamps, ...lmk.arcL, ...W.lotL || []])); lmk.rocks(rivers.rocks, rivers.rocksS); rivers.rocks.finish(); rivers.rocksS.finish(); bar(.84, '나무를 심는 중'); await breathe(); const trees = T_('newTreesscener', () => new Trees(scene, r, q)); bar(.93, '사람들을 부르는 중'); await breathe();
+  const fleet = new Fleet(scene), traffic = new Traffic(roads, q.cars), train = new Train(scene, rail); train.setStops(lmk.stops); train.track = lmk.plat > 0 ? 2.1 : -2.1; train.track *= 1; train.d = lmk.stops[0] - 420; const crowd = new Crowd(scene, q.peds), pl = new Player(scene), map = new MapUI(), au = new Audio_();
+  const g = new Game({ town, kor, scene, cam: R.cam, R, sky, traffic, fleet, train, rail, crowd, pl, map, au, lmk, roads, q, qk }); g.sedan = v => { const i = traffic.cars.indexOf(v); const k = makeVehicle('sedan', v.x, v.z, v.yaw, { skin: 2 }); Object.assign(k, { R: v.R, dir: v.dir, d: v.d, lane: v.lane, want: v.want, sp: v.sp, next: null }); traffic.cars[i] = k; return k; }; g.setQ = (k, px) => { g.qk = k; try { localStorage.setItem('taebaek-q', k); } catch { } q = { ...PRESETS[k] }; if (px) q.px = px; R.setQuality(q); lmk.pondQuality(q.mir); g.mir && g.mir.set(q); sunMap(sky.sun, q.sh, r); sky.shR = q.shR; sky.pen = q.pen; traffic.n = q.cars; crowd.n = q.peds; }; const ui = new UI(g); const fest = T_('newFestival', () => new Festival(scene, g)); g.fest = fest; touchControls(g);
+  W.inView = (x, z) => { const c = R.cam, e = c.matrixWorld.elements, dx = x - c.position.x, dz = z - c.position.z, l = Math.hypot(dx, dz) || 1, fl = Math.hypot(e[8], e[10]) || 1; return (dx * -e[8] + dz * -e[10]) / l / fl > .52; };
+  let locked = false, everLocked = false, told = false; const fine = matchMedia('(pointer:fine)').matches, drag1 = () => { if (told || everLocked || !fine) return; told = true; setTimeout(() => ui.say('화면을 누른 채 끌면 시점이 돌아갑니다'), 1200); }; const lock = () => { if (!fine || !canvas.requestPointerLock) return drag1(); try { const p = canvas.requestPointerLock(); p && p.catch && p.catch(drag1); } catch { drag1(); } };
+  document.addEventListener('pointerlockerror', drag1); document.addEventListener('pointerlockchange', () => { const on = document.pointerLockElement === canvas; if (on) everLocked = true; else if (locked && !ui.open && g.mode !== 'title' && !document.hidden && !g.story.opts) g.free ? g.photo() : ui.show('story'); locked = on; }); g.relock = () => { if (everLocked) lock(); };
+  watchContext(canvas, g, k => PRESETS[k].name); document.addEventListener('visibilitychange', () => { if (au.c) document.hidden ? au.c.suspend() : au.c.resume(); });
+  W.parkedNear = (x, z, r) => traffic.near(x, z, r); W.walkLeft = (s, i, t) => roads.walkLeft(s, i, t); W.carsNear = (x, z, r) => traffic.near(x, z, r).concat(traffic.cars.filter(c => Math.hypot(c.x - x, c.z - z) < r));
+  await physP; const dressed = dressAll(), rooms = async all => { await Promise.race([dressed, new Promise(r => setTimeout(r, 8000))]); if (!W.rooms) return; await Promise.race([Figure.ready(FOLK).catch(e => console.warn('figures', e)), new Promise(r => setTimeout(r, 8000))]); try { W.rooms.bake(r, Figure, all); } catch (e) { console.warn('rooms', e); } }; if (self.__TEST) await rooms(true); /* in play the clothes go on loading and the shop interiors are baked once the title is up */ g.PH = PH; g.dropCar = dropCar;
+  const mir = g.mir = new Mirror(r, scene, sky, q); const gi = g.gi = new GI(sky, q); if (self.__TEST) g.giReady = gi.prepare(); else setTimeout(() => gi.start(), 600);
+  let mem; const pack = () => { mem = g.mem = T_('newMem', () => new Mem(scene, r)); }; if (self.__TEST) pack();
+  if (self.__TEST) W.upTex = t => { r.initTexture(t); r.getContext().finish(); }; // pictures taken in one go: do not let the uploads pile up
+  { const d = ter.nt; if (d) d.onUpdate = () => { d.image.data = null; d.onUpdate = null; }; } // 13 MB nobody reads again
+  const mirP = new V3(), air = new Air(scene, q); const fr = new THREE.Frustum(), M = new THREE.Matrix4(), foc = new V3(), dir = new V3(); let last = performance.now(), slow = 0, fps = 60;
+  const world = (dt, f) => { const c = R.cam; c.updateMatrixWorld(); fr.setFromProjectionMatrix(M.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)); c.getWorldDirection(dir); foc.set(f.x, f.y, f.z); const hx = dir.x, hz = dir.z, l = Math.hypot(hx, hz) || 1; foc.x += hx / l * sky.shR * .55; foc.z += hz / l * sky.shR * .55; sky.update(dt, c, foc); SHADE.look(sky.shL, sky.sun.target.position, sky.shR); air.update(dt, c, sky, R); mem.update(c, sky.force); if (mir.n && !R.dry && !(self.__TEST && !sky.force) && (g.mode !== 'title' || self.__TEST && sky.force)) mir.update(self.__TEST ? c.position : mirP.set(f.x, f.y + (g.car ? 2.1 : 1.6), f.z), dt, self.__TEST ? [ter, trees] : [ter], [sky.dome, sky.precip, air.smoke, air.birds, pl.b.o], !!self.__TEST); ter.update(c, fr); for (const k in B.props) B.props[k].update(c, fr); gi.update(c.position, dt); roads.update(dt, c, fr, G.uTime.value); rivers.update(c, fr); rail.update(dt, c, fr, G.uTime.value, W.trainNear); R.dry || self.__TEST && !sky.force || lmk.reflect(r, scene, sky, trees, c); trees.update(c, fr); clutter.update(c, fr); trim.update(c, fr); edges.update(c, fr); kor.update(c, fr, G.uTime.value); fest.update(dt, c); town.update(r.getDrawingBufferSize(V2).y / 720); lmk.update(G.uTime.value, c, fr); B.signs.update(c); const list = [...g.near || [], ...traffic.cars, ...g.movers, ...g.cop].filter(v=>g.view!==2 || v!==g.transit.rider?.run.vehicle); if (g.car) list.unshift(g.car); fleet.draw(g.car && g.view === 2 && g.car.T.kind < 3 ? list.filter(v => v !== g.car) : list, c, dt, traffic.parked); R.farShadow(sky, foc); };
+  const opening=highland(g,sky,R);
+  const frame = dt => { g.pads(dt); eye(R.cam); if (g.mode === 'title') { const focus=opening.camera(R.cam,dt);
+
+
+    g.near = []; g.train.update(dt); traffic.update(dt, { ...focus, inCar: true, cars: [] }, []); world(dt,focus); } else { if (!ui.open || g.mode === 'train') g.update(ui.open ? dt * .25 : dt); g.camera(dt); world(ui.open === 'time' || !ui.open ? dt : 0, g.focus()); ui.tick(dt); } const u = R.final.uniforms; u.uHurt.value = clamp(g.hurtT * .8 + (g.hp < 30 && g.mode !== 'title' ? (30 - g.hp) / 60 : 0)); u.uSpeed.value = g.mode==='car' || g.mode==='bus' ? clamp((Math.abs(g.car?.fw ?? g.transit.rider?.run.vehicle?.sp ?? 0)-6)/14) : 0; u.uWarm.value = clamp(1 - Math.abs(sky.lightDir.y - .16) * 3.2) * (1 - sky.night) * .8; if (R.bloom) R.bloom.strength = lerp(.16, .52, sky.night); R.draw(dt, sky.exposure); opening.afterDraw(); };
+  let bn = 0, bt = 0; const loop = now => { requestAnimationFrame(loop); if (document.hidden || self.GLLOST || r.getContext().isContextLost()) { last = now; return; } const dt = Math.min(.05, (now - last) / 1000); last = now; fps = lerp(fps, 1 / Math.max(dt, .001), .05); if (auto && g.mode === 'title') { bn++; if (bn === 30) bt = now; if (bn === 120) { const ms = (now - bt) / 90; if (auto === 1 && ms < 18) { auto = 2; g.setQ('high'); bn = 0; } else { if (auto === 2 && ms > 19.5) g.setQ('mid'); auto = 0; } } }
+    if (g.t > 6 && !g.asked && fps < 42) { slow += dt; if (slow > 3.5 && !(g.qk === 'low' && q.px <= .75)) { g.asked = 1; const p0 = Math.min(devicePixelRatio || 1, q.px); if (p0 > .95) g.setQ(g.qk, Math.max(.85, p0 * .8)); else if (g.qk !== 'low') { const k = g.qk === 'high' ? 'mid' : 'low'; g.setQ(k, 1); ui.say(`화면이 느려서 그래픽을 ‘${PRESETS[k].name}’으로 낮췄습니다. 메뉴의 설정에서 되돌릴 수 있습니다.`); } else g.setQ('low', .75); setTimeout(() => { g.asked = 0; slow = 0; fps = 60; }, 4000); } } else slow = Math.max(0, slow - dt); frame(dt); };
+  addEventListener('resize', () => { R.setQuality(q); if (ui.open === 'map') ui.drawBig(); });
+  addEventListener('keydown', e => { if (e.repeat) { if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault(); return; } if (e.target.matches && e.target.matches('input,textarea')) { if (e.code === 'Escape') ui.close(); return; } if (g.mode === 'title') { if (e.code === 'Escape' && ui.open) ui.close(); return; } g.key(e.code, true, e); }); addEventListener('keyup', e => { g.keys[e.code] = false; }); addEventListener('blur', () => g.keys = {});
+  for (const n of ['pointerdown', 'keydown']) addEventListener(n, () => { if (g.mode !== 'title' && !au.on) au.start(); }, true); // resumed by itself after a reload: sound waits for the first touch
+  let drag = null; canvas.addEventListener('pointerdown', e => { if (g.mode === 'title') return; if (g.story.tap()) return; if (g.free && locked) g.story.shutter(); if (e.pointerType === 'mouse' && !locked) lock(); drag = [e.clientX, e.clientY, e.pointerId, e.clientX, e.clientY]; }); addEventListener('pointermove', e => { if (document.pointerLockElement === canvas) g.mouse(e.movementX, e.movementY); else if (drag && e.pointerId === drag[2]) { const k = e.pointerType === 'touch' ? 2.4 : 1.6; g.mouse((e.clientX - drag[0]) * k, (e.clientY - drag[1]) * k); drag[0] = e.clientX; drag[1] = e.clientY; } }); addEventListener('pointerup', e => { if (drag && e.pointerId === drag[2]) { if (g.free && !locked && Math.hypot(e.clientX - drag[3], e.clientY - drag[4]) < 6) g.story.shutter(); drag = null; } }); addEventListener('wheel', e => { if (g.free) { R.cam.fov = clamp(R.cam.fov + e.deltaY * .02, 12, 95); g.fov = R.cam.fov; R.cam.updateProjectionMatrix(); } else if (!ui.open && g.mode !== 'title' && Math.abs(e.deltaY) > 30) g.view = clamp(g.view + (e.deltaY > 0 ? (g.view === 2 ? -2 : g.view === 0 ? 1 : 0) : (g.view === 1 ? -1 : g.view === 0 ? 2 : 0)), 0, 2); }, { passive: true });
+  const go = c => { au.start(); opening.begin(c); g.begin(c); canvas.focus(); lock(); }; $('b-new').addEventListener('click', () => go(false)); g.resume = d => { ui.close(1); g.saved = d; go(true); }; $('b-load').addEventListener('click', () => ui.show('save')); if (g.saved || g.slots().some(s => s)) $('b-load').hidden = false; addEventListener('pagehide', () => g.save()); document.addEventListener('visibilitychange', () => { if (document.hidden) g.save(); }); if (g.saved && g.saved.x) { $('b-new').textContent = '처음부터'; $('b-new').classList.add('alt'); $('b-cont').classList.remove('alt'); $('b-cont').parentNode.prepend($('b-cont')); $('b-cont').hidden = false; $('b-cont').addEventListener('click', () => go(true)); }
+  function festivalList() {
+    const list=$('fest-list');
+    list.replaceChildren();
+    for (const entry of events[sky.season]) {
+      const btn=document.createElement('button');
+      for (const [tag,label] of [['b',entry[0]],['span',entry[1]],['em','여기서 시작 ›']]) {
+        const el=document.createElement(tag);
+        el.textContent=label;
+        btn.append(el);
+      }
+      btn.onclick=()=>{ go(false); fest.arrive(entry); };
+      list.append(btn);
+    }
+  }
+  festivalList();
+  for (const b of document.querySelectorAll('[data-season]')) { b.setAttribute('aria-pressed', b.dataset.season === sky.season); b.addEventListener('click', () => { for (const c of document.querySelectorAll('[data-season]')) c.setAttribute('aria-pressed', c === b); sky.setSeason(b.dataset.season); opening.season(); festivalList(); }); }
+  const H = self.claude && self.claude.hot; if (H && H.snapshot) H.snapshot(() => ({ play: g.mode !== 'title', x: g.pl.x, z: g.pl.z, h: sky.hour }));  W.onKnock = (o, s) => g.au.hit(clamp(s * .35, 1.5, 6)); W.lightOf = (s, i, t) => roads.light(s, i, t); g.world = world; g.air = air; g.frame = frame; g.hAt = heightAt; g.roadD = roadD; self.GG = G; g.drv = drive; g.W = W; self.GAME = g; sky.force = 2; document.body.dataset.mode = 'title'; $('load').hidden = true; $('title').hidden = false; console.info('ready in', Math.round(performance.now() - T0), 'ms;', trees.count, 'trees,', W.b.length, 'buildings'); if (self.__TEST) self.ready = 1; else {
+    // the title can be read and used from here on; the town is drawn behind it and fades in when its first picture is whole
+    document.body.dataset.wait = 1; bar(1, '준비 완료'); const paint = async () => { await new Promise(q => setTimeout(q, 60)); T_('treeCards', () => trees.late()); await breathe(); pack(); await breathe(); R.dry = true; frame(.016); R.dry = false; const t0 = performance.now(); await Promise.all([first(r, R.rt, scene, R.cam), Promise.resolve().then(()=>W.rooms?.prime(r,R.rt,R.cam)).catch(e=>console.warn('room shaders',e))]); performance.measure('compile', { start: t0, end: performance.now() }); sky.force = 2; T_('firstFrame', () => frame(.016)); delete document.body.dataset.wait; console.info('first picture in', Math.round(performance.now() - T0), 'ms'); self.ready = 1; requestAnimationFrame(t => { last = t; loop(t); });
+      /* the quality test wants quiet frames, so the rest waits for it */ const t1 = performance.now(), go = () => { if (auto && g.mode === 'title' && performance.now() - t1 < 4500) return setTimeout(go, 200); (W.warm = () => rest(r, () => R.rt, scene, R.cam, () => self.GLLOST))(); rooms(false); }; go(); }; paint().catch(e => { console.error(e); self.bootFail && self.bootFail('그림을 그리지 못했습니다. 새로고침해 주세요. (' + e.message + ')'); }); } if (comeBack(g, ui, k => PRESETS[k].name)) addEventListener('pointerdown', () => { au.start(); lock(); }, { once: true }); else if (H && H.ready) H.ready(d => { if (d && d.play) { g.saved = { ...(g.saved || {}), x: d.x, z: d.z, h: d.h, q: g.quest }; g.begin(true); } });
+}
+boot().catch(e => { console.error(e); $('lt').textContent = e.message === 'webgl2' || /WebGL/i.test(e.message) ? '이 브라우저에서는 WebGL2를 쓸 수 없어 3D 화면을 열 수 없습니다. 최신 Chrome, Edge, Safari에서 열어 주세요.' : '불러오지 못했습니다. 새로고침해 주세요. (' + e.message + ')'; $('bar').parentNode.hidden = true; });

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>태백 · 골목과 사계절</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#182821;background:#f5f4ec;font:16px/1.55 'Malgun Gothic',sans-serif;word-break:keep-all}
+main{max-width:1280px;margin:auto;padding:3vw 4vw 6vw}a{color:#186451;text-underline-offset:4px}header,nav,footer,.frame{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,footer{justify-content:space-between}h1{margin:.1em 0;font-size:clamp(26px,4vw,54px);letter-spacing:-.06em}small,footer{font-size:14px}button{font:inherit;color:inherit;cursor:pointer;border:1px solid #ced3c6;border-radius:30px;padding:.48em 1.08em;background:transparent}button:hover{border-color:#186451}button[aria-pressed=true]{background:#154d40;color:white;border-color:#154d40}
+article{margin:22px 0 14px;display:grid;grid-template-columns:minmax(0,3.35fr) minmax(230px,1fr);background:#122f29;color:#fff;border-radius:16px;overflow:hidden}
+article img{display:block;width:100%;height:100%;object-fit:contain;background:#12221e}article a{color:#f6d28c}
+aside{align-self:center;padding:24px}aside h2{font-size:28px;line-height:1.25;margin:.4em 0}aside p{color:#d3dfd8;font-size:15px;line-height:1.75}aside small{color:#edcb88;letter-spacing:.06em}
+#list{display:grid;grid-template-columns:repeat(auto-fit,minmax(124px,1fr));gap:8px;margin-bottom:1.5em}
+#list button{padding:4px 4px 8px;border-radius:9px;font-size:13px}#list img{aspect-ratio:5/3;display:block;width:100%;border-radius:6px;margin-bottom:7px}
+footer{padding-top:18px;border-top:1px solid #cad0c4;color:#42514a}nav{margin:16px 0}p{margin:8px 0 18px}
+@media(max-width:760px){article{grid-template-columns:1fr}aside{padding:18px}aside h2{font-size:22px}#list{grid-template-columns:repeat(3,1fr)}}
+</style>
+<main>
+<header><h1>태백의 골목과 사계절</h1><a href="../../resource/kakao-road-review.csv" download>134곳 대조표 내려받기 ↗</a></header>
+<nav aria-label="장면 분류"></nav>
+<article>
+<a id="zoom" target="_blank" rel="noopener"><img id="photo" alt=""></a>
+<aside aria-live="polite"><small id="label"></small><h2 id="name"></h2><p id="note"></p><a id="source" rel="noopener" target="_blank">카카오 로드뷰 ↗</a></aside>
+</article>
+<div id="list"></div>
+<footer><a href="../streets/index.html">주변 360° 보기 ↗</a><span>게임 렌더를 누르면 원본 크기로 열립니다. 로드뷰의 촬영 위치와 시야각은 다를 수 있습니다.</span><a href="../../resource/places/index.html">지도에 이름이 표시되는 117곳 ↗</a></footer>
+</main>
+<script>
+const scenes=[
+[13,'거리','시장북길 · 우리동네','붉은 차양과 흰색 바탕의 상호, 위층의 긴 창을 비교해 보세요. 오른쪽과 왼쪽의 작은 간판 문구는 게임용입니다.','1194923904',329.8],
+[8,'거리','절골1길','붉은 포장과 길 가장자리의 배수로를 따라 골목 선형을 조정했습니다. 벽의 실제 위치와 도로 폭은 근사값입니다.','1194971916',55.3],
+[7,'거리','백두대간로','북쪽 진입로의 굴곡과 차로 폭을 다듬었습니다. 하천 쪽 보도, 녹색 펜스, 주차 공간을 확인할 수 있습니다.','1194866931',347.8],
+[9,'거리','황지동 · 돌 옹벽','오르막에 맞춰 계단식으로 돌을 쌓고 위에 난간을 둘렀습니다. 반대쪽에는 주택과 좁은 배수로가 이어집니다.','1194969199',320.2],
+[14,'거리','역 인근 주택','녹색 차양, 방범창과 작은 원형 창을 반영했습니다. 상부 창만으로 층수를 판정하기 어려워 건물 자료의 층수를 유지했습니다.','1194972329',17.3],
+[16,'옥상','황지중학교','운동장을 따라 꺾이는 두 교사동에 긴 패널 열을 얹고 체육관은 청색 지붕으로 구분했습니다. 패널 개수와 각도는 추정값입니다.',941422,1023359],
+[17,'옥상','황지중앙초등학교','운동장을 사이에 둔 두 동의 녹색 옥상과 패널 배열을 반영했습니다. 항공사진에서 보이지 않는 정면과 층수는 기존 모델을 유지했습니다.',940486,1027085],
+[18,'옥상','광산안전센터','가운데 길게 이어진 건물의 평지붕을 어두운 회색으로 바꿨습니다. 옥탑과 환기구 세부 형태는 추정입니다.',942433,1023157],
+[19,'옥상','태백시 상수도사업소','산자락의 진입로와 옥상 색을 대조했습니다. 나무에 가린 출입구는 정확한 위치를 확인하기 어렵습니다.',940860,1023636],
+[1,'봄','산나물 체험전','장성 탄탄마을 산나물축제를 황지연못 문화광장 안에 간추렸습니다. 나물 바구니와 분홍빛 꽃밭이 장터를 둘러쌉니다.'],
+[12,'봄','태백단오','황지연못에서 오방색 부채와 등불을 만나 보세요.'],
+[2,'여름','발원지 축제','한강과 낙동강의 발원지를 기념하는 황지연못 공연 무대입니다. 어두워지면 장식등과 불꽃이 켜집니다.'],
+[15,'여름','흠뻑놀장','미끄럼틀과 물놀이장을 도로 안쪽으로 옮겼습니다.'],
+[5,'여름','쿨 시네마','당골광장 행사를 소개하는 시내 야외 상영관입니다. 산과 노을은 게임에서 직접 그립니다.'],
+[10,'여름','해바라기 정원','구와우마을 해바라기 축제를 소개하는 작은 정원입니다.'],
+[3,'가을','태백제','시청 앞마당에 동별 천막과 가요제 무대, 줄다리기와 김장 체험 공간을 꾸몄습니다.'],
+[6,'가을','태백 상생 페스타','황지연못 문화광장에 영수증 교환소와 지역 장터가 열립니다.'],
+[4,'겨울','눈축제와 크리스마스','태백산 눈축제의 눈조각 체험전과 황지연못 성탄 트리를 한 광장에서 볼 수 있습니다.']
+];
+const el=id=>document.getElementById(id),tabs=document.querySelector('nav');
+function button(parent,title,fn){
+  const b=document.createElement('button');
+  b.textContent=title;b.onclick=fn;parent.append(b);return b;
+}
+function show(scene){
+  const [id,k,name,note,pan,angle]=scene;
+  el('label').textContent='태백  /  '+k;
+  el('name').textContent=name;el('note').textContent=note;
+  el('zoom').href=el('photo').src=id+'.jpg';el('photo').alt=name+' 게임 화면';
+  el('source').hidden=!pan;
+  el('source').textContent=k==='옥상'?'카카오 스카이뷰 ↗':'카카오 로드뷰 ↗';
+  if(pan)el('source').href=k==='옥상'?'https://map.kakao.com/?urlX='+pan+'&urlY='+angle+'&map_type=TYPE_SKYVIEW&level=1':'https://map.kakao.com/?panoid='+pan+'&pan='+angle+'&zoom=0&map_type=TYPE_MAP&map_attribute=ROADVIEW';
+  for(const b of tabs.children)b.setAttribute('aria-pressed',b.textContent===k);
+  el('list').replaceChildren();
+  for(const item of scenes.filter(v=>v[1]===k)){
+    const b=button(el('list'),item[2],()=>show(item)),thumb=new Image();
+    thumb.src=item[0]+'.jpg';thumb.alt='';b.prepend(thumb);
+    b.setAttribute('aria-pressed',item===scene);
+  }
+  location.hash=id;
+}
+for(const k of new Set(scenes.map(v=>v[1])))button(tabs,k,()=>show(scenes.find(v=>v[1]===k)));
+const selected=()=>scenes.find(v=>v[0]===Number(location.hash.slice(1)))||scenes[0];
+window.onhashchange=()=>show(selected());
+show(selected());
+</script>
+</html>

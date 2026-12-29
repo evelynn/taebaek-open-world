@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>태백 거리 비교 · 황지동</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f4ef;color:#193432;font:16px/1.55 system-ui,"Malgun Gothic",sans-serif;word-break:keep-all}
+main{margin:auto;max-width:1320px;padding:30px clamp(16px,4vw,56px) 40px}
+header,section,footer,nav{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header{padding-bottom:16px;border-bottom:1px solid #bcc9c5}
+small,footer{color:#536866;font-size:13px}
+h1{font-size:clamp(24px,4vw,36px);margin:0;letter-spacing:-.05em}
+a{color:#00655a;text-underline-offset:4px}
+nav{justify-content:start;gap:6px;margin:18px 0}
+button{cursor:pointer;font:inherit;color:#234742;background:transparent;border:1px solid #b6c6c0;padding:7px 13px;border-radius:8px;font-size:14px}
+button[aria-pressed=true]{background:#124842;color:white;border-color:#124842}
+figure{margin:0;position:relative;aspect-ratio:16/9;overflow:hidden;border-radius:12px;background:#e0e7e4;--split:37%}
+img{width:100%;height:100%;position:absolute;inset:0;object-fit:contain}
+#old{clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+#bar{position:absolute;bottom:0;top:0;left:var(--split);width:2px;background:white;box-shadow:0 0 5px #0006}
+#bar:before{content:"↔";position:absolute;top:48%;left:-17px;line-height:36px;width:36px;text-align:center;border-radius:50%;background:white;font-weight:bold;font-size:20px}
+figure span{position:absolute;top:12px;background:#0a292ce3;border-radius:6px;color:white;padding:4px 11px;font-size:13px}
+#left{left:12px}#right{right:12px}
+input{cursor:ew-resize;position:absolute;inset:0;margin:0;width:100%;height:100%;opacity:0}
+figure:focus-within{outline:3px solid #159483;outline-offset:3px}
+section{margin:16px 0 12px}h2{font-size:20px;margin:0}p{margin:4px 0}
+footer{border-top:1px solid #bcc9c5;padding-top:16px;margin-top:18px}
+@media(max-width:600px){main{padding-top:14px}nav{margin:10px 0}button{font-size:13px;padding:6px 9px}figure span{top:6px;font-size:11px}}
+</style>
+<main>
+<header><h1>태백 거리 비교</h1><small>강원특별자치도 태백시 · 황지동 일대</small></header>
+<nav aria-label="장면 선택"></nav>
+<figure>
+  <img id="now" alt=""><img id="old" alt="">
+  <div id="bar"></div><span id="left">수정 전</span><span id="right">수정 후</span>
+  <input type="range" min="0" max="100" value="37" aria-label="수정 전 화면 비율">
+</figure>
+<section><h2></h2><div><a id="rv" target="_blank" rel="noopener">카카오맵 로드뷰 ↗</a>　<a id="map" target="_blank" rel="noopener">실제 지도 ↗</a>　<a id="full" target="_blank" rel="noopener">원본 크기 ↗</a></div></section>
+<p aria-live="polite"></p>
+<small id="hint"></small>
+<footer><span>게임 화면을 촬영했습니다. 로드뷰는 2025년 4월 촬영분입니다. 외관과 치수는 게임용 근사치입니다.</span>
+<a href="https://www.openstreetmap.org/copyright">지도 © OpenStreetMap 기여자</a></footer>
+</main>
+<script>
+const scenes = [
+  ['206','광장로 16','태평모텔의 적갈색 외벽과 2층 유리창을 복원하고, 두 개의 빨간 차양이 있는 국수집부터 오른쪽 끝 태백김약국까지 점포 다섯 곳의 순서와 문 위치를 맞췄습니다.','37.1773469/128.9858628',true,1194956507,132,-22],
+  ['door','약국 가까이 보기','약국과 옆 제과점의 유리문, 녹색 간판과 진열대를 가까이서 볼 수 있습니다.','37.1773469/128.9858628',false,1194956507,132,14],
+  ['plaza','태백역 광장','역 앞 식당과 편의점의 위치를 바꾸고, 건물 모서리를 감싸는 파란 유리창과 보도 높이를 맞췄습니다.','37.1766555/128.9843984',true,1194956416,26,-4],
+  ['clinic','광장로 13','태백현대의원의 밝은 타일, 긴 창문과 중앙 출입구, 맞은편에서 보이는 간판을 반영했습니다.','37.1775536/128.9855144',true,1194956507,316,-12],
+  ['bank','광장로 18','새마을금고의 짙은 외벽과 파란 간판, 상층부의 가로로 긴 창과 세로 간판을 반영했습니다.','37.1775357/128.9859765',false,1194956524,138,-14],
+  ['road','광장로 거리','복권방과 한우애, 이용소, 세탁소 쪽의 황토색 외벽과 붉은 창틀을 맞췄습니다. 게임의 계절과 식재는 사진과 다릅니다.','37.1776614/128.9856947',true,1194956507,42.1,0],
+  ['389','태백로 968','도로 쪽 박공 아래는 창 세 개가 있는 외벽입니다. 황소실비의 문과 입장 위치를 왼편 주차장 안쪽으로 옮겼습니다.','37.1710328/128.9938785',true,1195113967,296,-5],
+  ['123','황지로 169','밝은눈안경원, 카페띠아모, 대황지약국의 순서와 위층 안과 간판을 맞췄습니다. 왼쪽 점포는 촬영 후의 상가 자료를 따랐습니다.','37.1734164/128.9911146',false,1194866767,258,-8],
+  ['coffee','황지로 164-1','왼쪽 노란 간판의 빽다방과 오른쪽 테라의 순서를 바로잡고, 위층의 창문과 상담 안내를 반영했습니다.','37.1732424/128.9916014',true,1194866763,45,-12],
+  ['6364','황지로 162-1','짙은 외장재와 붉은 차양이 있는 서광지업사, 오른쪽 휴대폰 매장의 높은 노란 간판을 반영했습니다.','37.1731772/128.9917627',false,1194866761,12,-10],
+  ['salon','황지로 모퉁이','내가본싸롱화의 청록색 차양과 모퉁이 건물의 타일, 2층 치과와 3층 미용실을 확인할 수 있습니다.','37.1730718/128.9917931',true,1194866761,84,-12],
+  ['178','번영로','이전 지형 보정 장면입니다. 합류로의 굴곡과 오르막 경사를 다듬고, 도로 양쪽의 숲과 중앙선을 보완했습니다.','37.1546384/128.9870587',true],
+  ['181','연지로 6','이전 보행 보정 장면입니다. 경사진 보도와 낮은 쪽 점포 사이의 높이 차에 맞춰 출입구 앞에 계단을 놓았습니다.','37.1744252/128.9884412']
+];
+
+
+
+
+
+
+
+
+const $ = s => document.querySelector(s), slider = $('input');
+slider.oninput = () => $('figure').style.setProperty('--split', slider.value+'%');
+function show(i) {
+  const [id,label,note,coords,compare,pano,pan,tilt] = scenes[i];
+  document.querySelectorAll('button').forEach((button,j)=>button.setAttribute('aria-pressed',String(i===j)));
+  $('h2').textContent=label;
+  $('p').textContent=note;
+  $('#rv').hidden = !pano;
+  if (pano) $('#rv').href='https://map.kakao.com/?panoid='+pano+'&pan='+pan+'&tilt='+tilt+'&zoom=0&map_type=TYPE_MAP&map_attribute=ROADVIEW';
+  $('#map').href='https://www.openstreetmap.org/#map=19/'+coords;
+  $('#now').src=$('#full').href=id+'.png';
+  $('#now').alt=label+' 수정 후';
+  for(const elem of [slider,$('#old'),$('#left'),$('#bar')]) elem.hidden=!compare;
+  if(compare) {
+    $('#old').src=id+'-before.png';
+    $('#old').alt=label+' 수정 전';
+    slider.value=37;
+    slider.oninput();
+  }
+  $('#hint').textContent=compare?'화면을 좌우로 밀거나 방향키로 비교하세요. 같은 시점에서 수정 전은 800 × 450, 수정 후는 1600 × 900으로 렌더링했습니다.':'수정 후 · 1600 × 900';
+}
+scenes.forEach((s,i)=>{const b=document.createElement('button');b.textContent=s[1];b.onclick=()=>show(i);$('nav').append(b)});
+function fromLocation() {
+  show(Math.max(0,scenes.findIndex(row=>row[0]===location.hash.slice(1))));
+}
+window.addEventListener('hashchange', fromLocation);
+fromLocation();
+</script>
+</html>
