@@ -90,7 +90,7 @@ export class MapUI {
       this.hit.push([x/d,z/d,['streetView',label,door.x+.78*door.nx,door.z+.78*door.nz,picture]]);
     }
   }
-  constructor() { const S = this.s = .62, w = Math.round((W.x1 - W.x0) * S), h = Math.round((W.z1 - W.z0) * S), c = this.c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); this.w = w; this.h = h; const X = v => (v - W.x0) * S, Z = v => (v - W.z0) * S; this.X = X; this.Z = Z;
+  constructor() { const S = this.s = W.lowq ? .46 : .62, w = Math.round((W.x1 - W.x0) * S), h = Math.round((W.z1 - W.z0) * S), c = this.c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); this.w = w; this.h = h; const X = v => (v - W.x0) * S, Z = v => (v - W.z0) * S; this.X = X; this.Z = Z;
     const im = x.createImageData(w, h), L = W.land; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const a = i / w * L.w | 0, b = j / h * L.h | 0, k = (b * L.w + a) * 4, wx = W.x0 + i / S, wz = W.z0 + j / S; const f = L.d[k] / 255, g = L.d[k + 1] / 255, p = L.d[k + 2] / 255; let r = 240, G = 233, B = 216; r = lerp(r, 171, f); G = lerp(G, 187, f); B = lerp(B, 142, f); r = lerp(r, 200, g); G = lerp(G, 212, g); B = lerp(B, 160, g); r = lerp(r, 226, p * (1 - f)); G = lerp(G, 218, p * (1 - f)); B = lerp(B, 204, p * (1 - f)); const e = heightAt(wx + 6, wz + 6) - heightAt(wx - 6, wz - 6), s = clamp(1 - e * .020, .72, 1.16), hh = heightAt(wx, wz) / 40, ct = Math.abs(hh - Math.round(hh)) < .018 + Math.abs(e) * .0012 ? .90 : 1, q = (j * w + i) * 4; im.data[q] = r * s * ct; im.data[q + 1] = G * s * ct; im.data[q + 2] = B * s * ct; im.data[q + 3] = 255; } x.putImageData(im, 0, 0); x.lineJoin = x.lineCap = 'round';
     this.relief=im;
     this.layers(x,W.b,W.roads);

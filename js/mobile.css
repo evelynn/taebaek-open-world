@@ -1,0 +1,162 @@
+/* The character selector belongs to the journey you start. Each saved
+   journey keeps its own player, even after changing the title selection. */
+:root {
+  --safe-l: env(safe-area-inset-left,0px);
+  --safe-r: env(safe-area-inset-right,0px);
+  --safe-t: env(safe-area-inset-top,0px);
+  --safe-b: env(safe-area-inset-bottom,0px);
+}
+#avatar-choice {display:flex;align-items:center;gap:8px;margin:0 0 18px}
+#avatar-choice span {font-size:13px;font-weight:600;color:#ffefd5;margin-right:6px}
+#title #avatar-choice button {
+  min-height:48px;padding:4px 15px 4px 7px;
+  display:flex;align-items:center;gap:8px;font-size:15px;min-width:112px;
+  color:#fff8ec;background:#101c27ba;border:1px solid #ffffff60;border-radius:24px;
+}
+#avatar-choice svg {width:36px;height:36px;border-radius:50%;overflow:hidden}
+#title #avatar-choice [aria-pressed=true] {
+  color:var(--sun);border-color:var(--sun);box-shadow:inset 0 0 0 1px var(--sun);
+}
+#title #avatar-choice button::after {content:"✓";font-weight:900;visibility:hidden}
+#title #avatar-choice [aria-pressed=true]::after {visibility:visible}
+#title #arrival p {margin-bottom:clamp(12px,2.6vh,32px)}
+#title #arrival {padding-block:clamp(12px,3vh,36px)}
+#title {padding-inline:max(var(--edge),var(--safe-l)) max(var(--edge),var(--safe-r))}
+#title .acts button,#title .seg button,#title #fest-toggle,#title #view-city {min-height:44px}
+#title .pano-line button {min-width:44px;min-height:44px}
+#title .mast,#title #arrival,#title #season-dock,#title footer {flex-shrink:0}
+#title .mast {padding-top:var(--safe-t)}
+#title footer {padding-bottom:var(--safe-b)}
+#title #panorama {padding:calc(18px + var(--safe-t)) calc(16px + var(--safe-r)) calc(22px + var(--safe-b)) calc(16px + var(--safe-l))}
+#panel {padding:max(8px,var(--safe-t)) max(8px,var(--safe-r)) max(8px,var(--safe-b)) max(8px,var(--safe-l))}
+#panel .sheet {min-height:0;max-height:100%}
+#panel #body {overscroll-behavior:contain}
+#panel .chips {flex-wrap:wrap}
+#panel .chip {min-height:44px}
+@media(max-width:540px) {
+  #title {--edge:clamp(12px,5vw,24px);padding-block:12px}
+  #title #avatar-choice {gap:6px;margin-bottom:14px;flex-wrap:wrap}
+  #avatar-choice span {font-size:12px;margin-right:2px}
+  #title #avatar-choice button {padding:4px 10px 4px 6px;font-size:14px;gap:5px;min-width:96px;min-height:44px}
+  #avatar-choice svg {width:31px;height:31px}
+  #title .acts {max-width:370px}
+  #title .acts .big:not(.alt) {min-width:0;width:100%}
+  #title .acts .alt {flex:1;justify-content:center;padding-inline:10px}
+  #title #season-dock {gap:6px}
+  #title .seg {gap:0}
+  #title .seg button {min-width:42px}
+  #title .locator {letter-spacing:0}
+  #title .pano-line {gap:5px}
+  #title #pano-name {font-size:15px;letter-spacing:-.04em}
+  #title #pano-time {min-width:42px;width:34vw}
+  #title #pano-clock {font-size:14px}
+  #panel #body {padding:14px}
+  #panel .slot {grid-template-columns:68px 1fr}
+  #panel .slot.auto {grid-template-columns:1fr}
+  #panel .slot img {width:100%;height:auto}
+  #panel .slot>div:last-child {grid-column:1/-1}
+}
+@media(max-height:560px) {
+  #title {padding-block:6px;--edge:3vw}
+  #title #arrival {padding-block:5px}
+  #title #arrival p {margin:4px 0 8px}
+  #title #avatar-choice {margin-bottom:7px}
+  #title #avatar-choice button {min-height:44px;padding-block:3px}
+  #title #arrival .wordmark {font-size:min(20vh,92px)}
+  #title #arrival .wordmark h1 {font-size:1em}
+  #title #season-dock {margin:0}
+  #title .acts {gap:8px;margin-bottom:0}
+  #title .acts .big {min-width:0;padding-inline:15px;font-size:14px}
+  #title footer {min-height:30px}
+  #title #attribution summary {min-height:30px}
+  #panel .bar2 button {min-height:44px}
+}
+@media(max-height:440px) and (min-width:620px) {
+  #title #arrival {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;column-gap:10px}
+  #title #arrival p {grid-column:1;margin:8px 0}
+  #title #avatar-choice {grid-column:2;grid-row:1/3;align-self:center;flex-wrap:wrap;max-width:240px}
+  #title #avatar-choice span {width:100%}
+  #title #arrival .acts {grid-column:1/-1}
+}
+
+/* Keep both thumb zones clear of the system gestures and the compass. */
+body[data-touch] #hud {
+  --left:calc(12px + var(--safe-l)); --right:calc(12px + var(--safe-r));
+  --top:calc(10px + var(--safe-t)); --bottom:calc(13px + var(--safe-b));
+  --pad:clamp(44px,min(13vw,14vh),60px);
+  --gap:calc(var(--pad) + 8px);
+  --joy:clamp(102px,min(32vw,31vh),148px);
+  --mini:clamp(86px,min(25vw,22vh),120px);
+  -webkit-user-select:none;user-select:none;
+}
+[data-touch] #hud .goal {top:var(--top);left:var(--left);max-width:55vw}
+[data-touch] #hud .top {top:var(--top);right:var(--right)}
+[data-touch] #hud .top #money {font-size:17px}
+[data-touch] #hud .nav {left:var(--left);top:calc(var(--top) + 78px);width:var(--mini);bottom:auto;transform:none}
+[data-touch] #hud #mini {width:var(--mini);height:var(--mini)}
+[data-touch] #hud .where {top:calc(var(--top) + 84px);left:calc(var(--left) + var(--mini) + 12px);max-width:27vw}
+[data-touch] #hud .where b {font-size:15px}
+[data-touch] #hud .where span {font-size:11px}
+[data-touch] #hud .bars {margin-top:6px;font-size:10px;gap:1px 3px}
+[data-touch] #hud #stick {
+  left:var(--left);bottom:var(--bottom);width:var(--joy);height:var(--joy);
+  background:radial-gradient(circle,#fff2 0 26%,transparent 27% 54%,#fff4 55% 56%,transparent 57%),#091c2c75;
+  border:1px solid #fff9;box-shadow:inset 0 0 20px #15263385;
+}
+[data-touch] #knob {inset:30%;background:linear-gradient(#fff9ee,#dccbad);box-shadow:0 3px 8px #0005}
+[data-touch] #hud #touch button {
+  width:var(--pad);height:var(--pad);font-size:13px;color:#fffaf0;
+  background:#0c1b29cc;border:1px solid #fff8;box-shadow:0 2px 7px #0003;
+  -webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;
+  padding:0;font-weight:700;line-height:1.15;
+}
+[data-touch] #hud #touch :is(#te,#gas) {background:#ffe3a7;color:#122737}
+[data-touch] #hud #touch #brake {background:#9f352cf2}
+[data-touch] #hud #touch button:is(.held,:active) {color:#0e2032;background:#fff;transform:scale(.93)}
+[data-touch] #hud #touch :is(#tm,#tg,#tv) {width:44px;height:44px;right:var(--right)}
+[data-touch] #hud #tm {top:calc(var(--top) + 66px)}
+[data-touch] #hud #touch #tg {top:calc(var(--top) + 66px);right:calc(var(--right) + 52px)}
+[data-touch] #hud #touch #tv {right:auto;left:var(--left);bottom:calc(var(--bottom) + var(--joy) + 10px)}
+[data-touch] #hud :is(#te,#tj,#gas,#brake) {bottom:var(--bottom)}
+[data-touch] #hud :is(#tf,#th) {bottom:calc(var(--bottom) + var(--gap))}
+[data-touch] #hud :is(#tj,#tf,#gas) {right:var(--right)}
+[data-touch] #hud :is(#te,#th,#brake) {right:calc(var(--right) + var(--gap))}
+[data-touch] #hud [data-car="1"] :is(#tf,#te) {right:calc(var(--right) + 2 * var(--gap))}
+[data-touch] #hud [data-car="1"] #tj {bottom:calc(var(--bottom) + var(--gap));font-size:12px}
+[data-touch] #hud #spd {top:calc(var(--top) + 125px);right:var(--right);transform:scale(.52)}
+[data-touch] #hud #prompt {bottom:calc(var(--bottom) + var(--joy) + 12px);max-width:61vw;white-space:normal;font-size:13px;padding:7px 12px}
+[data-touch] #hud #say {bottom:calc(var(--bottom) + var(--joy) + 65px);font-size:14px;max-width:86vw}
+[data-touch] #hud #toasts {top:calc(var(--top) + 118px);right:var(--right);max-width:48vw}
+[data-touch] #hud .toast {font-size:12px;padding:6px 10px}
+[data-touch] #hud[data-off="1"] #touch {visibility:hidden}
+[data-touch] #hud #zone:not(.small) b {font-size:54px}
+@media(max-width:440px) {
+  [data-touch] #hud .where {top:calc(var(--top) + var(--mini) + 124px);left:var(--left);max-width:58vw}
+}
+@media(max-height:560px) {
+  body[data-touch] #hud {--mini:clamp(66px,20vh,92px);--joy:clamp(94px,29vh,122px)}
+  [data-touch] #hud .nav {top:calc(var(--top) + 46px)}
+  [data-touch] #hud .where {top:calc(var(--top) + 54px);max-width:26vw}
+  [data-touch] #hud #touch #tv {bottom:var(--bottom);left:calc(var(--left) + var(--joy) + 10px)}
+  [data-touch] #hud #prompt {bottom:var(--bottom);max-width:34vw}
+  [data-touch] #hud #say {bottom:calc(var(--bottom) + 52px);max-width:40vw}
+  [data-touch] #hud #spd {top:calc(var(--top) + 52px);right:calc(var(--right) + 109px);transform:scale(.43)}
+  [data-touch] #hud #toasts {top:calc(var(--top) + 38px);right:33%;max-width:30vw}
+  [data-touch] #hud #job {font-size:14px}
+  [data-touch] #hud .goal {max-width:60vw}
+}
+@media(max-height:380px) {
+  [data-touch] #hud .where {display:none}
+  [data-touch] #hud #prompt {bottom:calc(var(--bottom) + 54px);max-width:38vw}
+  [data-touch] #hud #say {bottom:calc(var(--bottom) + 100px)}
+}
+@media(max-width:540px) {
+  #panel .slot .pic {width:68px;height:42px}
+  #panel #pick {left:8px;bottom:22px;max-width:calc(100% - 16px);padding:10px;gap:8px}
+  #pick #streetPreview {width:96px}
+  #pick #streetPreview+div {flex:1;min-width:80px}
+  #pick .btn {flex:1 0 40%;min-height:44px}
+}
+@media(max-height:440px) {
+  #panel #pick {max-width:calc(100% - 90px);max-height:75%;overflow:auto;gap:6px 10px;padding:8px;bottom:10px}
+}

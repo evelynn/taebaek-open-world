@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>태백 오픈월드</title>
 <meta name="claude:search" content="태백시 황지동 일대를 실제 지도와 고도로 재현한 브라우저 3D 오픈월드 게임입니다. 걷고, 차를 몰고, 기차를 타고, 가게와 사람을 만나며 배달과 택시 일을 할 수 있습니다. GTA처럼 자유롭게 돌아다니는 방식이며 계절, 날씨, 시간을 바꿀 수 있습니다. Open-world driving and walking sandbox of a Korean mountain town.">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="fonts.css">
 <link rel="icon" href="js/peak.svg">
 <style>
@@ -14,7 +14,7 @@
 #c{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none;touch-action:none;transition:opacity .9s}body[data-wait]{background:linear-gradient(#7fa6c4,#cfd8d6 56%,#7c8a66 56.4%,#3a4530)}body[data-wait] #c{opacity:0}#wait{display:none}body[data-wait] #wait{display:block;position:fixed;right:clamp(16px,3vw,40px);bottom:clamp(16px,3vw,36px);z-index:21;margin:0;padding:8px 14px;border-radius:4px;background:rgba(20,16,10,.62);color:#fff;font-weight:700;font-size:15px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
-<meta name="taebaek-build" content="740ee33e9d">
+<meta name="taebaek-build" content="20d2d9403c">
 <script type="importmap">{
   "imports": {
     "three": "./vendor/three/build/three.module.js",
@@ -31,7 +31,15 @@
     "./js/schools.js": "./js/schools.js?v=2f34140b6f",
     "./js/station_yard.js": "./js/station_yard.js?v=06c883d30b",
     "./js/terrain.js": "./js/terrain.js?v=235e559f5b",
-    "./js/vehicles.js": "./js/vehicles.js?v=d5ec26f9a5"
+    "./js/vehicles.js": "./js/vehicles.js?v=d5ec26f9a5",
+    "./js/people.js": "./js/people.js?v=b3fb222d5f",
+    "./js/people_wear.js": "./js/people_wear.js?v=89f2e71d9a",
+    "./js/ui.js": "./js/ui.js?v=11d568445e",
+    "./js/mobile.js": "./js/mobile.js?v=5f3bb3838e",
+    "./js/game.js": "./js/game.js?v=c1cd08966e",
+    "./js/render.js": "./js/render.js?v=f0503b5e42",
+    "./js/map.js": "./js/map.js?v=fa8a8e4f3f",
+    "./js/lost.js": "./js/lost.js?v=2e5d8644a0"
   }
 }</script>
 </head>
@@ -51,6 +59,33 @@
   </div>
   <section id="arrival"><div class="wordmark"><h1>태백</h1><span aria-hidden="true">고<br>원</span></div>
     <p>할아버지가 남긴 안전등을 찾아서</p>
+    <div id="avatar-choice" role="group" aria-label="새 게임 캐릭터">
+      <span>새 게임 캐릭터</span>
+      <button type="button" data-avatar="m" aria-pressed="true">
+        <svg aria-hidden="true" viewBox="0 0 48 48">
+          <circle cx="24" cy="24" r="24" fill="#b5d5cd"/>
+          <path d="M4 40Q12 34 20 33H28Q38 34 44 40V48H4" fill="#315957"/>
+          <path d="M18 35L24 45L30 35L28 30H20Z" fill="#ebc09b"/>
+          <path d="M12 18C12 4 36 4 36 18L34 28Q29 35 24 35Q19 35 14 28" fill="#f4c8a5"/>
+          <path d="M13 25Q7 13 15 9Q24 1 34 9Q40 12 35 25L33 18Q30 17 28 13Q25 18 15 19Z" fill="#2a2427"/>
+          <path d="M17 21L21 20M27 20L31 21M21 29Q24 31 27 29" stroke="#573b32" stroke-linecap="round" fill="none"/>
+          <path d="M19 23h1M28 23h1" stroke="#332521" stroke-width="2" stroke-linecap="round"/>
+          <path d="M16 35L24 40L32 35L28 48H20Z" fill="#f5eddb"/>
+        </svg>남성
+      </button>
+      <button type="button" data-avatar="f" aria-pressed="false">
+        <svg aria-hidden="true" viewBox="0 0 48 48">
+          <circle cx="24" cy="24" r="24" fill="#f0d3bc"/>
+          <path d="M9 35C12 28 4 6 24 6C44 6 36 28 39 35Q22 40 9 35" fill="#382525"/>
+          <path d="M5 44Q13 34 23 34Q35 34 43 44V48H5" fill="#af5044"/>
+          <path d="M19 31V36L24 41L29 36V31" fill="#e6ae8d"/>
+          <path d="M14 20Q23 18 28 12L34 20V25Q32 33 24 35Q16 33 14 25" fill="#f6caa9"/>
+          <path d="M17 21L21 20M27 20L31 21M21 29Q24 31 27 29" fill="none" stroke="#834840" stroke-linecap="round"/>
+          <path d="M18 23h2M28 23h2" stroke="#352227" stroke-width="2" stroke-linecap="round"/>
+          <path d="M18 36Q24 42 30 36L27 48H21" fill="#fff3dd"/>
+        </svg>여성
+      </button>
+    </div>
     <div class="acts"><button class="big" id="b-new">태백역에서 시작</button><button class="big alt" id="b-cont" hidden>이어서 하기</button><button class="big alt" id="b-load" hidden>불러오기</button></div>
   </section>
   <div id="season-dock">
@@ -92,7 +127,7 @@
 @media(max-height:560px) and (min-width:761px){.nav{transform:scale(.72);transform-origin:left bottom}.where{left:186px}[data-touch] .nav{transform:none;top:56px;width:104px}[data-touch] #mini{width:104px;height:104px}[data-touch] .where{left:132px;top:62px}[data-touch] #spd{top:auto;bottom:10px;right:auto;left:50%;transform:translateX(-50%) scale(.6);transform-origin:bottom}}
 @media(max-height:560px){#title h1{font-size:clamp(64px,24vh,110px)}#title p{margin:10px 0 14px;font-size:16px}#title .acts{margin-bottom:10px}#title small{margin-top:8px}}
 </style>
-<div id="hud" hidden><div class="goal"><div id="bearing" hidden><i id="needle"></i><span id="waypoint"></span><span id="distance"></span></div><p id="goal"></p><div id="job" hidden></div><div id="meter" hidden><span id="ml"></span><div><i id="mv"></i></div></div></div><div class="top"><div id="money"></div><div class="t"><span id="clock"></span> · <span id="wx"></span></div><div id="heat" role="img" hidden></div></div><div class="nav"><canvas id="mini" width="420" height="420" aria-label="미니맵"></canvas><div class="bars"><span>체력</span><div><i id="hp"></i></div><span id="stl">기력</span><div><i id="st"></i></div></div></div><div class="where"><b id="street"></b><span id="area"></span></div><div id="spd" hidden><div id="ring"><span id="kmh">0</span><small>km/h</small></div><div id="gear"></div></div><div id="radio"></div><div id="zone"></div><div id="prompt" hidden></div><div id="say" role="status"></div><div id="toasts" aria-live="polite"></div><div id="bubbles" aria-hidden="true"></div><div id="touch" hidden><div id="stick"><div id="knob"></div></div><button id="tj">점프</button><button id="te">행동</button><button id="tf">차</button><button id="tm">지도</button><button id="tg">메뉴</button><button id="tv">시점</button><button id="th">경적</button></div></div>
+<div id="hud" hidden><div class="goal"><div id="bearing" hidden><i id="needle"></i><span id="waypoint"></span><span id="distance"></span></div><p id="goal"></p><div id="job" hidden></div><div id="meter" hidden><span id="ml"></span><div><i id="mv"></i></div></div></div><div class="top"><div id="money"></div><div class="t"><span id="clock"></span> · <span id="wx"></span></div><div id="heat" role="img" hidden></div></div><div class="nav"><canvas id="mini" width="420" height="420" aria-label="미니맵"></canvas><div class="bars"><span>체력</span><div><i id="hp"></i></div><span id="stl">기력</span><div><i id="st"></i></div></div></div><div class="where"><b id="street"></b><span id="area"></span></div><div id="spd" hidden><div id="ring"><span id="kmh">0</span><small>km/h</small></div><div id="gear"></div></div><div id="radio"></div><div id="zone"></div><div id="prompt" hidden></div><div id="say" role="status"></div><div id="toasts" aria-live="polite"></div><div id="bubbles" aria-hidden="true"></div><div id="touch" hidden><div id="stick"><div id="knob"></div></div><button id="gas" hidden>가속</button><button id="brake" hidden>제동</button><button id="tj">점프</button><button id="te">행동</button><button id="tf">차</button><button id="tm">지도</button><button id="tg">메뉴</button><button id="tv">시점</button><button id="th">경적</button></div></div>
 <style>
 #panel{position:fixed;inset:0;background:rgba(24,19,12,.42);display:grid;place-items:center;padding:clamp(10px,3vw,36px);z-index:25}
 .sheet{background:var(--paper);width:min(1080px,100%);height:min(760px,100%);border-radius:6px;box-shadow:0 24px 80px rgba(0,0,0,.45);display:flex;flex-direction:column;overflow:hidden}
@@ -127,6 +162,7 @@ body[data-cine]::before{content:"";position:fixed;inset:0 0 auto;height:9vh;back
 (()=>{const say=m=>{const l=document.getElementById('lt'),b=document.getElementById('load');b.hidden=false;l.textContent=m;if(!document.getElementById('again')){const k=document.createElement('button');k.id='again';k.className='big';k.textContent='다시 불러오기';k.onclick=()=>location.reload();b.append(k)}};
 self.bootFail=m=>say(m||'3D 화면을 켜지 못했습니다. 최신 Chrome이나 Edge로 열어 주세요.');setTimeout(()=>{if(!self.booted)self.bootFail()},20000)})();
 </script>
-<script type="module" src="js/main.js" onerror="bootFail()"></script>
+<link rel="stylesheet" href="js/mobile.css?v=7ef029ab53">
+<script type="module" src="js/main.js?v=983f187601" onerror="bootFail()"></script>
 </body>
 </html>

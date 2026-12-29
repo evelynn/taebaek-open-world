@@ -162,7 +162,12 @@ const VERT = `vec3 o_=modelMatrix[3].xyz; vNr=distance(cameraPosition,vec3(o_.x,
  if(fl_<.5&&(aRA.x<1.5||aRA.x==5.)){ float y=position.y, in_=step(abs(position.x),.22), be=exp(-(y-1.06)*(y-1.06)*59.), to=smoothstep(.72,.9,y)*smoothstep(1.42,1.25,y)*in_; transformed+=objectNormal*uBd.x*(to*.6+.4*smoothstep(1.,.6,y))+vec3(0.,0.,1.)*max(objectNormal.z,0.)*be*uBd.y*in_; }
 #endif
 `;
-const FHEAD = `uniform sampler2D tC,tN; uniform vec3 uP[7]; uniform vec4 uFa; uniform float uBald,uFd; varying vec3 vO; varying vec2 vH; flat varying float vG; flat varying float vNr; varying float vAo;
+const FHEAD = `
+#ifdef FACEP
+uniform float uLead;
+uniform vec3 uE0;
+#endif
+uniform sampler2D tC,tN; uniform vec3 uP[7]; uniform vec4 uFa; uniform float uBald,uFd; varying vec3 vO; varying vec2 vH; flat varying float vG; flat varying float vNr; varying float vAo;
 #ifdef FARP
 varying vec4 vVc; flat varying float vFl; uniform sampler2D tH;
 #endif
@@ -189,6 +194,24 @@ const FCOL = `{ float ig=ign(); if(vNr<.95&&vNr<.55+.40*ig) discard; if(uFd<.999
  else if(g>8.5){ normal*=faceDirection; c=uP[4]*(g>9.5?.62:.8); roughnessFactor=.62; gKind=2.; gTan=normalize(cross(cross(normal,vec3(0.,1.,0.)),normal)); gSh=texture2D(uNoise,vH*vec2(9.,2.)).g; }
  else { float k=g<.5?uFa.x:g<1.5?uFa.y:g>4.5&&g<5.5?uFa.z:-1.; vec3 m=g<.5?uP[0]:g<1.5?uP[1]:g<2.5?uP[2]:uP[6]; float k1=clamp(t.a*2.-1.,0.,1.),k0=clamp(1.-t.a*2.,0.,1.); c=c*(1.-k1-k0)+L*4.67*(m*k1+uP[5]*k0); normal=relief(normal,vH,nt.xy*2.-1.); roughnessFactor=clamp(nt.z,.25,.97); gKind=3.; gFuzz=k<0.?0.:k<.5?.45:k<1.5?.05:k<2.5?.40:k<3.5?.85:k<4.5?.08:1.;
   if(k>-.5){ vec2 p=vH*uFa.w; float px=length(fwidth(p)); if(px<.02){ vec2 w=weave(k,p,px); c*=1.+w.y; if(px<.0022) normal=raise(normal,w.x,.00045); } } }
+ #ifdef FACEP
+ // Use the eye position in the unposed mesh as the landmark. Preserve
+ // the painted eyebrows, scalp and animated eyelids when softening relief.
+ if(uLead>.5){
+   if(skin && gKind>.5){
+     vec3 p=vec3(abs(vO.x)-abs(uE0.x)-.009,vO.y-uE0.y+.029,vO.z-uE0.z);
+     vec2 radius=p.xy/vec2(.029,.021);
+     float cheek=exp(-dot(radius,radius))*smoothstep(-.052,-.017,p.z);
+     c*=vec3(1.+.07*cheek,1.-.054*cheek,1.-.02*cheek);
+     normal=normalize(mix(normal,n0,.32));
+     gAo=mix(gAo,1.,.14);
+     roughnessFactor=clamp(roughnessFactor,.46,.82);
+   } else if(eye){
+     gAo=max(gAo,.8);
+     c*=1.075;
+   }
+ }
+ #endif
  c*=eye?mix(.74,1.,vAo):mix(skin?.50:.40,1.,vAo); diffuseColor.rgb=c; }`;
 /** one material per body part (near, face, far); u holds the wearer's own uniforms */
 export function skinMat(u, kind) { const d = kind === 'far' ? '#define FARP\n' : kind === 'face' ? '#define FACEP\n' : '', m = std({ color: 0xffffff, roughness: .85, side: THREE.DoubleSide }, { key: 'ppl_' + kind, uniforms: u, vhead: d + VH, vert: VERT, head: d + COMMON + FHEAD, color: FCOL, grime: false, patch: LAST }); m.alphaToCoverage = true; return m; }

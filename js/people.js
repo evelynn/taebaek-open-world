@@ -39,7 +39,11 @@ const skinOf = h => { const c = col(h), l = c.r * .3 + c.g * .59 + c.b * .11, k 
 const pick = (L, q) => { for (const [k, w] of L) if ((q -= w) < 0 && P_().o[k]) return k; const a = L.filter(x => P_().o[x[0]]); return a.length ? a[a.length - 1][0] : Object.keys(P_().o)[0]; };
 const HEADS = { m: [['ym1', 'ym2', 'ym3'], ['mm1', 'mm2'], ['om1', 'om2']], f: [['yf1', 'yf2'], ['mf1'], ['of1', 'of2']] }, LOCKS = { m: [['block', 'block', 'short'], ['side', 'short', 'side'], ['old', 'side', 'old']], f: [['long', 'bob', 'pony', 'long'], ['wave', 'fshort', 'bob', 'pony'], ['perm', 'perm', 'fshort']] };
 /** textures of everything this season wears, fetched before the first person is drawn */
-export const dressAll = () => { const s = W.season || 'autumn', L = new Set(['m3']); for (const g of ['m', 'f']) for (const a of POOL[s][g]) for (const [k] of a) if (P_().o[k]) L.add(k); return Promise.all([...[...L].map(k => atlas(k).job), ...Object.keys(P_().h).map(k => atlas('h_' + k).job), strand().job]); };
+export const dressAll = () => {
+  // On phones the crowd requests its own atlases as walkers appear.
+  if(W.lowq) return Promise.all([strand().job,...Object.values(AVATARS)
+    .flatMap(o=>[atlas(o.v).job,atlas('h_'+o.head).job])]);
+  const s = W.season || 'autumn', L = new Set([AVATARS.m.v,AVATARS.f.v]); for (const g of ['m', 'f']) for (const a of POOL[s][g]) for (const [k] of a) if (P_().o[k]) L.add(k); return Promise.all([...[...L].map(k => atlas(k).job), ...Object.keys(P_().h).map(k => atlas('h_' + k).job), strand().job]); };
 /** where the picture is taken from; every body picks its own level of detail from it */
 export const VIEW = { x: 0, y: 0, z: 0, k: 1, set(c) { const p = c.isCamera ? c.position : c; this.x = p.x; this.y = p.y; this.z = p.z; this.k = c.isCamera ? c.fov / 58 : 1; } };
 const STEP = [5.2, 12.5, 38], BODIES = new Set(), UV = new V3(), UQ = new THREE.Quaternion(), UR = new THREE.Quaternion(), UW = new THREE.Quaternion(), UE = new THREE.Euler(), BAGZ = -.129, PQ = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V3(0, 0, 1), new V3(0, -1, 0), new V3(1, 0, 0))); // a phone lies along the fingers, its face away from the palm
@@ -58,7 +62,7 @@ export class Body {
     this.st = new THREE.Vector4(r(), r(), r(), 0); const B = this.b = {}, L = [], pos = this.pos = {}; this.bones = M.bones; this.ax = M.ax; this.o = new THREE.Group(); for (const [k, ...p] of M.bones) { B[k] = new THREE.Bone(); pos[k] = p; } for (const [k, x, y, z] of M.bones) { const b = B[k], p = PAR[k]; if (p) { b.position.set(x - pos[p][0], y - pos[p][1], z - pos[p][2]); B[p].add(b); } else { b.position.set(x, y, z); this.o.add(b); } L.push(b); }
     const h4 = HM.bones[4], of = this.of = [pos.head[0] - h4[1], pos.head[1] - h4[2], pos.head[2] - h4[3]]; this.hc = [HM.hc[0] + of[0], HM.hc[1] + of[1], HM.hc[2] + of[2], HM.hc[3], HM.hc[4], HM.hc[5]]; this.hk = M.body; const eye = e => new V3(HM.eye[e][0] + of[0], HM.eye[e][1] + of[1], HM.eye[e][2] + of[2]), n1 = () => (r() - .5) * 2;
     const tx = atlas(v), hx = atlas('h_' + hn), sd = strand(), girth = this.girth = clamp((ag === 0 ? -.002 : .004) + n1() * .008, -.006, .013), U = this.u = { uP: { value: this.pal }, uBd: { value: new THREE.Vector4(girth, ag ? Math.max(0, n1()) * .035 : 0, 0, 0) }, uFa: { value: new THREE.Vector4(...M.fab, M.mu || 2.3) }, uBald: { value: hn[0] === 'o' && !f ? r() * .55 : 0 }, near: { value: 1 }, far: { value: 1 }, cap: { value: 9 } }; this.face = new V3(); this.gaze = new THREE.Vector2();
-    this.mats = [skinMat({ tC: tx.c, tN: tx.n, uP: U.uP, uBd: U.uBd, uFa: U.uFa, uBald: U.uBald, uFd: U.near }, 'near'), skinMat({ tC: hx.c, tN: hx.n, uP: U.uP, uBd: U.uBd, uFa: U.uFa, uBald: U.uBald, uFd: U.near, uMo: { value: this.face }, uMs: { value: new V3(...HM.mo) }, uE0: { value: eye('l') }, uE1: { value: eye('r') }, uGz: { value: this.gaze }, uFw: { value: o.kid ? new THREE.Vector4(-.04 + n1() * .03, .06 + n1() * .02, -.10, -.045) : new THREE.Vector4(n1() * .055, n1() * .045, n1() * .05, n1() * .035) }, uHc: { value: new V3(...this.hc.slice(0, 3)) }, uHs: { value: new V3(...this.hc.slice(3)) } }, 'face'), hairMat({ tC: sd.c, uP: U.uP, uCapF: U.cap, uFd: U.near }), skinMat({ tC: tx.s, tN: tx.sn, tH: sd.c, uP: U.uP, uBd: U.uBd, uFa: U.uFa, uBald: U.uBald, uFd: U.far }, 'far')];
+    this.mats = [skinMat({ tC: tx.c, tN: tx.n, uP: U.uP, uBd: U.uBd, uFa: U.uFa, uBald: U.uBald, uFd: U.near }, 'near'), skinMat({ tC: hx.c, tN: hx.n, uP: U.uP, uBd: U.uBd, uFa: U.uFa, uBald: U.uBald, uFd: U.near, uLead: { value: o.lead ? 1 : 0 }, uMo: { value: this.face }, uMs: { value: new V3(...HM.mo) }, uE0: { value: eye('l') }, uE1: { value: eye('r') }, uGz: { value: this.gaze }, uFw: { value: o.shape ? new THREE.Vector4(...o.shape) : o.kid ? new THREE.Vector4(-.04 + n1() * .03, .06 + n1() * .02, -.10, -.045) : new THREE.Vector4(n1() * .055, n1() * .045, n1() * .05, n1() * .035) }, uHc: { value: new V3(...this.hc.slice(0, 3)) }, uHs: { value: new V3(...this.hc.slice(3)) } }, 'face'), hairMat({ tC: sd.c, uP: U.uP, uCapF: U.cap, uFd: U.near }), skinMat({ tC: tx.s, tN: tx.sn, tH: sd.c, uP: U.uP, uBd: U.uBd, uFa: U.uFa, uBald: U.uBald, uFd: U.far }, 'far')];
     this.o.updateMatrixWorld(true); const sk = this.sk = new THREE.Skeleton(L), I4 = new THREE.Matrix4(), mk = (g, m) => { const s = new THREE.SkinnedMesh(g, m); s.castShadow = s.receiveShadow = true; s.frustumCulled = false; this.o.add(s); s.bind(sk, I4); return s; }; this.m = mk(bodyGeo('o', gv, 1), this.mats[0]); this.hd = mk(headGeo(gh, 1, of, M.body), this.mats[1]); this.fm = mk(farGeo(gv, gh, this.hs, 0, 3), this.mats[3]); this.fm.visible = false; const h = this.hc, P = pos.head; this.hr = new THREE.Mesh(hairGeo(this.hs, 1), this.mats[2]); this.hr.customDepthMaterial = hairDepth(); this.hr.castShadow = this.hr.receiveShadow = true; this.hr.frustumCulled = false; this.hr.scale.set(h[3], h[4], h[5]); this.hr.position.set(h[0] - P[0], h[1] - P[1], h[2] - P[2]); B.head.add(this.hr);
     this.k = o.k || (f ? .925 : .985) * (ag === 2 ? .965 : 1) * (.955 + r() * .09); this.o.scale.setScalar(this.k); scene.add(this.o); this.fix = o.fix; if (!o.fix) { BODIES.add(this); worn(v, 1); worn('h_' + hn, 1); } this.ph = r() * 9; this.a = { walk: 0, run: 0, air: 0, sit: 0, talk: 0, wave: 0, fall: 0 }; this.hy = pos.hips[1]; this.l = 1; this.lf = 1; this.dist = o.fix ? 99 : 9;
     // the way this one carries himself
@@ -241,8 +245,40 @@ export class Crowd {
 
 // ---------------------------------------------------------------- the player on foot
 const onDeck = (x, z, y) => { for (const d of W.decks || []) if (Math.abs(d.y - y) < 1.7 && polyD(d.p, x, z) < -.0) { return true; } return false; };
+// Named assets in people.json. Keep the player's look independent of
+// the random choices used by pedestrians and of the current season.
+const AVATARS = {
+  m: { f:false, v:'m9', head:'ym2', lock:'side', k:1.015,
+    top:'#32605e', inner:'#ede4cf', bot:'#242d3c', shoe:'#e2dece',
+    skin:'#d5a081', hair:'#281c19', shape:[-.052,.012,.014,.014] },
+  f: { f:true, v:'f2', head:'yf2', lock:'bob', k:.96,
+    top:'#a34c41', inner:'#fff1d9', bot:'#2c3440', shoe:'#ede2cf',
+    skin:'#dba689', hair:'#38221d', shape:[-.060,.012,.019,.008] }
+};
+
 export class Player {
-  constructor(scene) { this.b = new Body(scene, { f: false, v: 'm3', head: 'ym3', lock: 'block', inner: '#75797d', old: false, r: rng(42), top: '#2d4a63', bot: '#23282f', shoe: '#c9c6be', skin: '#cda385', hair: '#17110e', k: 1 });  this.x = 0; this.z = 0; this.y = 0; this.vx = 0; this.vz = 0; this.vy = 0; this.yaw = 0; this.sp = 0; this.stam = 1; this.ground = true; this.step = 0; this.cars = []; }
+  setAvatar(key) {
+    const id=key==='f'?'f':'m';
+    if(this.avatar===id) return false;
+    const spec=AVATARS[id], previous=this.b;
+    const next=new Body(this.scene,{...spec,lead:true,old:false,r:rng(42)});
+    next.stoop=.008;
+    next.toe=.095;
+    next.arm=.94;
+    next.strd=1;
+    next.u.uBd.value.set(-.002,0,0,0);
+    if(previous) {
+      next.o.position.copy(previous.o.position);
+      next.o.quaternion.copy(previous.o.quaternion);
+      next.o.visible=previous.o.visible;
+      previous.dispose(this.scene);
+    }
+    this.avatar=id;
+    this.outfit=spec;
+    this.b=next;
+    return true;
+  }
+  constructor(scene,avatar='m') { this.scene=scene; this.setAvatar(avatar); this.x = 0; this.z = 0; this.y = 0; this.vx = 0; this.vz = 0; this.vy = 0; this.yaw = 0; this.sp = 0; this.stam = 1; this.ground = true; this.step = 0; this.cars = []; }
   tp(x, z, yaw) { if (this.b.rag) { this.b.getUp(); this.b.up = null; this.b.a.fall = 0; } this.down = 0; this.wake = 0; this.x = x; this.z = z; this.y = groundAt(x, z); this.sp = this.vx = this.vz = this.vy = 0; this.b.g.ft = { l:null, r:null }; this.b.g.on = 0; if (yaw !== undefined) this.yaw = yaw; }
   /** thrown by a car or a long drop */
   tumble(vx, vy, vz, t = 2.6) { if (this.b.rag) return; this.b.o.position.set(this.x, this.y, this.z); this.b.o.rotation.set(0, this.yaw, 0); this.b.limp({ x: vx, y: vy, z: vz }); this.down = t; }

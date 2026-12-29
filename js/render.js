@@ -1,10 +1,14 @@
 // render.js — renderer, post-processing, building shadow cascade, quality presets
 import { THREE, G, V3, SHADE } from './core.js';
+import { pixelRatio } from './mobile.js';
 import { depthOnly } from './mem.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
 export const PRESETS = {
+  mobile: { name: '모바일', pixels: 500000, taa: false, mir: 0, det: 512, sky: 3,
+    px: 1.1, msaa: 0, ao: false, bloom: false, sh: 1024, shR: 48, pen: 0,
+    sdf: 2.0, trees: .42, near: 36, far: 1024, cars: 12, peds: 7 },
   low: { name: '낮음', taa: false, mir: 0, det: 512, sky: 3, px: 1, msaa: 0, ao: false, bloom: false, sh: 1536, shR: 60, pen: 0, sdf: 2.0, trees: .55, near: 45, far: 1024, cars: 18, peds: 10 },
   mid: { name: '중간', taa: true, mir: 128, det: 1024, sky: 2, px: 1.25, msaa: 4, contact: true, ao: false, bloom: true, sh: 2048, shR: 80, pen: 6, sdf: 1.6, trees: .8, near: 58, far: 2048, cars: 32, peds: 20 },
   high: { name: '높음', taa: true, mir: 384, det: 1024, sky: 2, px: 1.5, msaa: 4, ao: true, bloom: true, sh: 4096, shR: 95, pen: 12, sdf: 1.4, trees: 1, near: 78, far: 2048, cars: 42, peds: 38 },
@@ -73,7 +77,7 @@ export class Render {
     this.fr = 0; this.setQuality(q);
   }
   setQuality(q) {
-    this.q = q; this.final.uniforms.uFx.value = q.msaa ? 0 : 1; this.final.uniforms.uSh.value = q.msaa ? .34 : .16; const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight), pr = Math.min(devicePixelRatio || 1, q.px); this.r.setPixelRatio(pr); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); const W = Math.round(w * pr), H = Math.round(h * pr);
+    this.q = q; this.final.uniforms.uFx.value = q.msaa ? 0 : 1; this.final.uniforms.uSh.value = q.msaa ? .34 : .16; const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight), pr = pixelRatio(q,w,h,devicePixelRatio); this.r.setPixelRatio(pr); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); const W = Math.round(w * pr), H = Math.round(h * pr);
     for (const k of ['rt', 'aoA', 'aoB', 'hA', 'hB', 'giA', 'giB', 'cmp']) { this[k] && this[k].dispose(); this[k] = null; } this.fsq = this.fsq || new FullScreenQuad(); this.rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: q.msaa, depthTexture: q.ao || q.taa ? new THREE.DepthTexture(W, H, THREE.UnsignedIntType) : null }); this.final.uniforms.uRes.value.set(W, H);
     this.final.uniforms.tAO.value=null; this.final.uniforms.uAO.value=0;
     if (q.ao || q.contact) { const o = { type: THREE.UnsignedByteType, depthBuffer: false }; this.aoA = new THREE.WebGLRenderTarget(W >> 1, H >> 1, o); this.aoB = this.aoA.clone(); this.aoMat = this.aoMat || this.makeAO();

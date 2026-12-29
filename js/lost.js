@@ -1,5 +1,5 @@
 // lost.js — when the graphics card drops the page (memory, driver reset, sleep): say so, save, and come back by itself on a lighter setting
-const KEY = 'taebaek-gl', $ = i => document.getElementById(i), DOWN = { high: 'mid', mid: 'low', low: 'low' };
+const KEY = 'taebaek-gl', $ = i => document.getElementById(i), DOWN = { high: 'mid', mid: 'low', low: 'mobile', mobile: 'mobile' };
 const read = () => { try { const d = JSON.parse(sessionStorage.getItem(KEY)); return d && Date.now() - d.t < 6e5 ? d : null; } catch { return null; } };
 export function watchContext(canvas, g, name) {
   let gone = false; canvas.addEventListener('webglcontextlost', e => {
