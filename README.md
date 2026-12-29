@@ -1,6 +1,8 @@
 # 태백 오픈월드
 
-[웹에서 플레이](https://evelynn.github.io/taebaek-open-world/) · [시작 화면](previews/highland/title1.jpg) · [태백역](previews/highland/walk.jpg) · [야경](previews/highland/night.jpg)
+[최신 버전 플레이](https://evelynn.github.io/taebaek-open-world/?v=20d2d9403c) · [시작 화면](previews/highland/title1.jpg) · [태백역](previews/highland/walk.jpg) · [야경](previews/highland/night.jpg)
+
+위 링크를 즐겨찾기에 저장하면 다음 업데이트 후에도 같은 주소로 게임을 열 수 있습니다.
 
 실제 지도 위에 만든 강원도 태백시 황지동을 걷고, 운전하고, 버스와 기차로 여행하는 3D 게임입니다. WebGL2를 지원하는 PC 브라우저를 권장합니다. 처음 실행할 때는 모형과 지형을 불러오고 조명을 준비하는 시간이 필요합니다.
 

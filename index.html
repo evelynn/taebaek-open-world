@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>태백 오픈월드</title>
+<link rel="canonical" href="https://evelynn.github.io/taebaek-open-world/?v=20d2d9403c">
 <meta name="claude:search" content="태백시 황지동 일대를 실제 지도와 고도로 재현한 브라우저 3D 오픈월드 게임입니다. 걷고, 차를 몰고, 기차를 타고, 가게와 사람을 만나며 배달과 택시 일을 할 수 있습니다. GTA처럼 자유롭게 돌아다니는 방식이며 계절, 날씨, 시간을 바꿀 수 있습니다. Open-world driving and walking sandbox of a Korean mountain town.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="fonts.css">
@@ -163,6 +164,34 @@ body[data-cine]::before{content:"";position:fixed;inset:0 0 auto;height:9vh;back
 self.bootFail=m=>say(m||'3D 화면을 켜지 못했습니다. 최신 Chrome이나 Edge로 열어 주세요.');setTimeout(()=>{if(!self.booted)self.bootFail()},20000)})();
 </script>
 <link rel="stylesheet" href="js/mobile.css?v=7ef029ab53">
+<script>
+// The shared link stays fixed. Only its HTML selects the current asset hashes.
+(() => {
+  const url = new URL(location.href);
+  if (url.origin !== 'https://evelynn.github.io' || url.searchParams.get('v') !== '20d2d9403c') return;
+  // A replacement document gets one attempt, even if a cache is out of sync.
+  if (url.searchParams.has('_tbBuild')) {
+    url.searchParams.delete('_tbBuild');
+    history.replaceState(history.state, '', url);
+    return;
+  }
+  const build = document.querySelector('meta[name="taebaek-build"]').content;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  addEventListener('pagehide', () => controller.abort(), {once:true});
+  // Revalidate in parallel. Never interrupt play or make startup depend on the network check.
+  fetch(url, {cache:'no-cache', mode:'same-origin', signal:controller.signal})
+    .then(response => response.ok && !response.redirected ? response.text() : '')
+    .then(html => {
+      const next = html.match(/<meta name="taebaek-build" content="([a-f0-9]{10})">/)?.[1];
+      if (!next || next === build || controller.signal.aborted || document.body.dataset.mode !== 'load') return;
+      url.searchParams.set('_tbBuild', next);
+      location.replace(url);
+    })
+    .catch(() => {}) // A cached game can still start offline.
+    .finally(() => clearTimeout(timer));
+})();
+</script>
 <script type="module" src="js/main.js?v=983f187601" onerror="bootFail()"></script>
 </body>
 </html>
