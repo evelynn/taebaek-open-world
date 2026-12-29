@@ -70,12 +70,27 @@ export class Korea {
       if (r.maj && r.len > 46) for (const dir of [1, -1]) { const d = dir > 0 ? r.ta + 24 : r.len - r.tb - 24, [x, z] = polyAt(r, d); if (done.some(q => q[2] === dir && q[3] === r.n && Math.hypot(q[0] - x, q[1] - z) < 150)) continue; const zn = [-55, -28, 0, 28, 55].some(e => { const q = polyAt(r, clamp(d + e, 0, r.len)); return zoneAt(q[0], q[1]) >= 0; }); let ok = false; for (const o of lanes(r, dir)) ok = put(r, d, o, dir, zn ? 1 : r.w > 6 ? 4 : 3, 1.5, 4.2) || ok; if (ok) done.push([x, z, dir, r.n]); }
       // give way at the mouth of a lane that meets a main street
       if (r.c === 'r' && !r.oneWay && r.w>=2.65 && r.len > 34) for (const [t, e] of [[r.ta, 0], [r.tb, 1]]) { if (!t || !W.inc[e ? r.b : r.a].some(([q]) => q.maj)) continue; const dir = e ? 1 : -1, d = e ? r.len - t - 4.4 : t + 4.4; put(r, d, dir * r.w * .5, dir, hash2(r.i, e) < .5 ? 5 : 6, Math.min(1.9, r.w * .55), 3); } }
+    // One hollow diamond on the two-lane approach beside the tower.
+    const approach=W.roads[1588];
+    if(approach?.n==='서황지로' && !approach.maj && !approach.walkOnly) {
+      const d=approach.len-approach.tb-22;
+      const q=polyAt(approach,d);
+      if(!this.wp?.some(([x,z])=>Math.hypot(x-q[0],z-q[1])<=5))
+        put(approach,d,approach.w*.5,1,7,1.46,3.27);
+    }
     // a pair of diamonds warns of a crossing without lights
     for (const r of W.roads) if (r.maj && r.len > 70) for (const [t, e] of [[r.ta, 0], [r.tb, 1]]) { if (!t || W.signalAt.has(e ? r.b : r.a)) continue; const dir = e ? 1 : -1; for (const k of [22, 34]) for (const o of lanes(r, dir)) put(r, e ? r.len - t - k : t + k, o, dir, 7, 1.2, 4); }
     D.finish(14);
   }
   humps() {
-    const m = std({ color: 0xffffff, roughness: .8 }, { key: 'hump', snow: true, vhead: 'varying vec2 vQ;', vert: 'vQ=uv;', head: 'varying vec2 vQ;', color: `{ vec4 n=texture2D(uNoise,vWP.xz*.4),m=texture2D(uNoise,vWP.xz*2.1); vec2 q=vQ; float s=step(.5,fract((q.x+abs(q.y-1.8)*0.+q.y*.9)/1.15)); vec3 a=mix(vec3(.60,.36,.06),vec3(.62,.62,.60),s); float w=smoothstep(.38,.70,n.r*.5+m.g*.55); diffuseColor.rgb=mix(a*(.55+.5*m.r),vec3(.085,.085,.088)*(.7+.6*m.b),w*.72); }` });
+    const m = std({ color: 0xffffff, roughness: .8 }, { key: 'hump', snow: true, vhead: 'varying vec2 vQ;', vert: 'vQ=uv;', head: 'varying vec2 vQ;', color: `{ vec4 n=texture2D(uNoise,vWP.xz*.4),m=texture2D(uNoise,vWP.xz*2.1); vec2 q=vQ; // Faded ochre and chalk stripes, scraped where tyres cross the crown.
+      float phase=fract((q.x+.24*q.y+.018*(m.r-.5))/1.38);
+      float aaBand=clamp(fwidth(q.x)*.55,.004,.23);
+      float band=1.-smoothstep(.25-aaBand,.25+aaBand,abs(phase-.5));
+      vec3 paint=mix(vec3(.71,.425,.061),vec3(.74,.735,.679),band);
+      float track=1.-smoothstep(.16,.43,abs(abs(q.x-20.)-1.02));
+      float chip=smoothstep(.5,.76,.47*n.r+.55*m.g+.09*track);
+      diffuseColor.rgb=mix(paint*(.71+.33*m.r),vec3(.12,.12,.116)*(.72+.52*m.b),chip*.85); }` });
     const C = new Chunks(this.scene, m, 200); this.bumps = []; bg = null; const list = [], far = (x, z, k) => list.every(b => Math.hypot(b.x - x, b.z - z) > k);
     const put = (r, d) => { const [x, z, tx, tz] = polyAt(r, d), a = polyAt(r, Math.max(0, d - 3)), b = polyAt(r, Math.min(r.len, d + 3)); if (steep(r, d) || a[2] * b[2] + a[3] * b[3] < .985 || !inside(x, z, 40) || riverD(x, z) < 2 || railD(x, z) < 14 || this.wp.some(q => Math.hypot(q[0] - x, q[1] - z) < 5.5)) return; list.push({ x, z, tx, tz, w: r.w - .25, r, d }); };
     for (const r of W.roads) { if (r.walkOnly || r.localAccess || r.k || r.len < 26 || r.c === 'p' || r.c === 't') continue; for (let d = Math.max(r.ta + 11, 13); d < r.len - r.tb - 11; d += 9) { const [x, z] = polyAt(r, d), k = zoneAt(x, z); if (k >= 0 ? far(x, z, 62) : (r.c === 'r' && r.n || r.c === 's' && r.w > 2.2 && r.n) && urbanAt(x, z) > .3 && hash2(r.i, d | 0) < .4 && far(x, z, 95)) put(r, d); } }

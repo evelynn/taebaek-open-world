@@ -115,6 +115,11 @@ uniform sampler2D uNrm,uSdf,uLand,uVeg;` + FOREST + `
         cl*=mix(vec3(1.),vec3(.74,.71,.66),grime*(.50+.50*rim));
         cl*=mix(1.,clamp(.80+.40*dK2.b,.78,1.2),near);
         as=mix(as,cl,lane); trk*=1.-lane; }
+        // Broken sealant and repairs along the shoulder. Use the road
+        // distance field so bends and sloping streets share the same edge.
+        float seamDist=abs(sd.r+.49+.16*(n2.r-.5)+.051*(n3.b-.5));
+        float seal=(1.-smoothstep(.006,.022+rw2,seamDist))*near;
+        as*=1.-.42*seal*smoothstep(.36,.54,n1.g);
         c=mix(c,as,road); ro=mix(ro,.93-.05*trk-.08*dA.b,road); bump=mix(bump,vec3(grain.x,0.,grain.y),road);
         float lf=dL.a*smoothstep(.70,.92,n2.a*.50+n1.r*.18+smoothstep(-.75,-.05,sd.r)*.36)*uSeason.z*mid; c=mix(c,leafA*.72,lf*road*.8); }
       { float lf=dL.a*smoothstep(.64,.84,n2.a*.52+n1.r*.28+smoothstep(1.4,.1,sd.a)*.20)*uSeason.z*mid*slab*.9; c=mix(c,leafA*.95,lf); bump=mix(bump,vec3(dL.x-.5,0.,dL.y-.5)*1.4,lf); }
@@ -125,7 +130,15 @@ uniform sampler2D uNrm,uSdf,uLand,uVeg;` + FOREST + `
       c*=1.-(.31*foot+.19*shadeWall)*(1.-road*.25); 
       { float mc=texture2D(uNoise,wp*.0163+.37).r*.55+texture2D(uNoise,wp*.047).a*.45; vec4 dG=det(1.,wp/1.37); float g5=texture2D(uNoise,wp*5.3).a; float rag=(dG.b-.5)*.42+(n3.r-.5)*.34+(n3.b-.5)*.16+(g5-.5)*.14*near; float hs=smoothstep(.0,.05,.335-(n2.g+.22*n1.b)+rag*.22); float hard=max(road*.8,slab)*(1.-stp); c*=mix(1.,mix(.87,1.10,smoothstep(.36,.64,mc))*(1.-.12*hs*mid)*mix(1.,.72+.56*dG.b,near),hard); float gq_=mix(texture2D(uNoise,wp*.63).r,texture2D(uNoise,wp*.31+.2).r,smoothstep(.35,.65,n1.b))*.6+n1.a*.4+rag*.22; float gp=(smoothstep(.605,.645,gq_)*.62+smoothstep(.55,.64,gq_)*.38)*mid*(1.-road*.86); c=mix(c,c*vec3(.66,.645,.62),gp*.75*hard); float gr_=smoothstep(.62,.80,h21(floor(wp*38.)))*smoothstep(.56,.62,n2.r*.55+n3.a*.45+rag*.2)*near*smoothstep(.030,.008,fwidth(wp.x)+fwidth(wp.y)); c=mix(c,mix(vec3(.10,.095,.085),vec3(.36,.34,.30),h21(floor(wp*38.)+3.)),gr_*.42*hard*(1.-road*.7)); float gt=smoothstep(.9,.0,sd.a+(n3.r-.5)*.9)*slab*(1.-stp); c=mix(c,vec3(.115,.098,.072)*(.7+.7*n3.g),gt*.42*near); float kg=smoothstep(-1.15,-.30,sd.r+(n3.r-.5)*.5+(n2.r-.5)*.5)*road*urb; c=mix(c,vec3(.17,.155,.13)*(.6+.8*dG.b),kg*.30*mid); }
       // --- weather
-      float snowy=uSnow; if(snowy>.01){ float sn=n2.r*.5+n3.r*.3+n1.a*.3; float cov=smoothstep(0.,.45,snowy*1.45-sn*.55+.05)*smoothstep(.30,.62,N.y+(n3.r-.5)*.12); float onRoad=road*(1.-smoothstep(.75,1.,snowy)*.72); float drift=smoothstep(-1.5,-.15,sd.r); float rsd=smoothstep(.485,.56,n1.a*.45+n2.r*.35+n3.r*.20)*(1.-smoothstep(.30,.10,abs(abs(mod(-sd.r-.55,3.1)-1.55)-.78))*.85); cov*=1.-onRoad*(1.-max(drift*.8,rsd*.72));  float rin=-sd.r-.55; float rl=abs(mod(rin,3.1)-1.55); float rut=smoothstep(.34,.10,abs(rl-.78)+(n3.r-.5)*.22)*step(0.,rin)*road; float slush=road*smoothstep(-.6,-1.1,sd.r)*(.30+.35*n2.g); cov*=1.-max(rut*.82,slush*.45); cov*=mix(1.,smoothstep(.1,1.2,sd.a),.6); cov*=1.-tr*.55; cov*=1.-.55*smoothstep(.49,.64,n1.a*.45+n2.r*.40+n0.g*.15)*smoothstep(.02,.09,slope)*(1.-slab)*(1.-road)*smoothstep(.95,.6,snowy); vec3 sc=vec3(.86,.89,.93)*(.88+.10*n3.g+.08*n2.r); sc=mix(sc,sc*vec3(.72,.70,.68),max(slush,rut)*.8); c=mix(c,sc,cov); ro=mix(ro,.72,cov); bump*=1.-cov*.6; if(cov>.4){ float gl=step(.9965,h21(floor(wp*55.)))*near; ro=mix(ro,.12,gl*.8);} }
+      float snowy=uSnow; if(snowy>.01){ float sn=n2.r*.5+n3.r*.3+n1.a*.3; float cov=smoothstep(0.,.45,snowy*1.45-sn*.55+.05)*smoothstep(.30,.62,N.y+(n3.r-.5)*.12); float onRoad=road*(1.-smoothstep(.75,1.,snowy)*.72); 
+        // Cleared tarmac with irregular plough banks along the kerb.
+        // As the snow deepens, tyre tracks gradually fill in.
+        float bank=.22+1.10*smoothstep(.29,.72,.59*n2.r+.41*n1.a);
+        float drift=smoothstep(-bank,-.035,sd.r+.21*(n3.r-.5));
+        float rsd=smoothstep(.59,.71,n1.a*.45+n2.r*.35+n3.r*.20);
+        float settled=mix(.16,.79,smoothstep(.56,.95,snowy));
+        cov*=1.-onRoad*(1.-max(drift*.92,rsd*settled));
+        float rin=-sd.r-.55; float rl=abs(mod(rin,3.1)-1.55); float rut=smoothstep(.34,.10,abs(rl-.78)+(n3.r-.5)*.22)*step(0.,rin)*road; float slush=road*smoothstep(-.6,-1.1,sd.r)*(.30+.35*n2.g); cov*=1.-max(rut*.82,slush*.45); cov*=mix(1.,smoothstep(.1,1.2,sd.a),.6); cov*=1.-tr*.55; cov*=1.-.55*smoothstep(.49,.64,n1.a*.45+n2.r*.40+n0.g*.15)*smoothstep(.02,.09,slope)*(1.-slab)*(1.-road)*smoothstep(.95,.6,snowy); vec3 sc=vec3(.86,.89,.93)*(.88+.10*n3.g+.08*n2.r); sc=mix(sc,sc*vec3(.72,.70,.68),max(slush,rut)*.8); c=mix(c,sc,cov); ro=mix(ro,.72,cov); bump*=1.-cov*.6; if(cov>.4){ float gl=step(.9965,h21(floor(wp*55.)))*near; ro=mix(ro,.12,gl*.8);} }
       float wet=uWet*(1.-smoothstep(.3,.8,snowy)*.6); float pud=smoothstep(.60,.70,n1.a*.55+n2.r*.45+wet*(.06+.055*slab))*wet*smoothstep(.985,.997,N.y)*max(road,slab*.7); c*=1.-wet*.42*(1.-forest*.3); ro=mix(ro,mix(mix(ro*.55,.30+.12*n3.r,max(road,slab*.8)),.035,pud),wet); 
       vec3 wn=normalize(N+bump*vec3(1.,0.,1.)*(1.-pud)); if(uRain>.05&&pud>.1){ vec2 rp=wp*2.6; vec2 ri=floor(rp); vec2 ro2=h22(ri); float t=fract(uTime*1.3+ro2.x*7.); float rr=length(fract(rp)-.5-(ro2-.5)*.4); wn.xz+=normalize(fract(rp)-.5+1e-3)*sin((rr-t*.5)*42.)*smoothstep(.07,.0,abs(rr-t*.5))*(1.-t)*.15*near; wn=normalize(wn);} 
       diffuseColor.rgb=c; roughnessFactor=ro; normal=vNorm(wn); if(uNight>.02&&wet>.05&&road+slab>.1){ totalEmissiveRadiance+=wetGlow(vWP,normalize(wn+vec3(n3.r-.5,0.,n3.g-.5)*.10),n3.g,pud)*uNight*wet*mix(.6,1.3,n3.r)*max(road,slab*.8); } }` });

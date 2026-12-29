@@ -13,6 +13,19 @@ export class Schools {
   constructor(scene) { const g = this.g = new Tint(), S = this; this.scene = scene; this.paintG = new Tint(); this.n = 0;
     const inB = (x, z, m) => { for (const b of W.cellOf(W.bg, x, z)) if (polyD(b.p, x, z) < m) return b; return null; };
     for (const [name, x0, z0, dx0, dz0, stone, own, prim] of LIST) { roadD(x0, z0, null); const l = Math.hypot(dx0, dz0), V = [dx0 / l, dz0 / l], U = [-V[1], V[0]], near = W.cellOf(W.rg, x0, z0).filter(s => !s[5].maj && segD(s, x0, z0) < 3).sort((a, b) => segD(a, x0, z0) - segD(b, x0, z0))[0]; let c = [x0, z0], w = 2.2; if (near) { segD(near, x0, z0); const t = near.t; c = [lerp(near[0], near[2], t), lerp(near[1], near[3], t)]; w = near[4]; } const H = Math.max(3.2, w + 1.3), yaw = Math.atan2(-V[0], -V[1]), X = (u, v) => [c[0] + U[0] * u + V[0] * v, c[1] + U[1] * u + V[1] * v], P = (u, v, h) => { const q = X(u, v); return [q[0], heightAt(...q) + h, q[1]]; }, bx = (k, u, v, h, hu, hh, hv) => { const q = P(u, v, h); g.c(k).box(q[0], q[1], q[2], hu, hh, hv, yaw); }, ok = (u, v, m) => { const q = X(u, v); return roadD(...q) > m * .6 && roadD(...q, null, true) > 2.6 + m * .5 && !inB(...q, m) && riverD(...q) > 1 && !nearDoor(...q, m + .5); };
+      // Short yellow guard panels follow the grade, outside the carriageway.
+      // Test the ends AND the middle so driveways and junctions stay open.
+      if(near) for(const side of [-1,1]) {
+        const u=side*(w+.40);
+        for(let k=0;k<5;k++) {
+          const v=-2.3-1.65*k;
+          if(![v,v-.8,v-1.6].every(d=>ok(u,d,.22)))continue;
+          g.c('#dcab39');
+          for(const d of [v,v-1.6])g.tube(P(u,d,-.10),P(u,d,.96),.046,.046,6,true);
+          for(const h of [.2,.84])g.tube(P(u,v,h),P(u,v-1.6,h),.034,.034,6);
+          for(let j=1;j<8;j++)g.tube(P(u,v-.2*j,.2),P(u,v-.2*j,.84),.018,.018,4);
+        }
+      }
       // pillars, with a cap and a lamp globe on each
       for (const s of [-1, 1]) { if (!ok(s * H, 0, .3)) continue; bx(stone, s * H, 0, 1.12, .36, 1.3, .36); bx('#cfcabf', s * H, 0, 2.47, .43, .07, .43); bx('#5b5750', s * H, 0, .10, .41, .28, .41); const q = P(s * H, 0, 2.70); g.c('#e9e5d8').add(new THREE.SphereGeometry(.15, 12, 9), new THREE.Matrix4().setPosition(...q)); W.lotL && W.lotL.push([q[0], q[1] + .1, q[2]]); W.addSolid(...X(s * H, 0), .48, 2.4, 'pillar'); this.n++; }
       // the name on a low wall to one side, the steel gate standing open on the other

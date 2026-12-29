@@ -29,12 +29,18 @@ export class Roads {
     const mat = std({ color: 0xffffff, roughness: .88 }, { key: 'walk', vhead: 'attribute vec2 aK; varying vec2 vK; varying vec2 vQ;', vert: 'vK=aK; vQ=uv;', ...WET('varying vec2 vK; varying vec2 vQ;'), color: `{ vec2 q=vQ; float px=max(fwidth(q.x),fwidth(q.y)); float nd=smoothstep(.05,.012,px); vec4 n=texture2D(uNoise,vWP.xz*.13); vec3 c;
       if(vK.x>.5){ float j=smoothstep(.485,.495,abs(fract(q.x)-.5)); c=mix(${glc('#8f8d88')},${glc('#b1aea7')},texture2D(uNoise,vWP.xz*1.7+vWP.y).g)*(1.-j*.5*nd); roughnessFactor=.75; }
       else { vec2 t=q/vec2(.2,.1); t.x+=.5*step(1.,mod(t.y,2.)); vec2 e=min(fract(t),1.-fract(t)); float h=h21(floor(t)); float mo=1.-min(smoothstep(.02,.06,e.x),smoothstep(.03,.12,e.y)); vec3 a=mix(${glc('#8a4f41')},${glc('#a0685a')},h),b=mix(${glc('#77767a')},${glc('#96959a')},h); float sty=mod(vK.y+.01,8.); float zone=step(.62,fract(q.x/3.2)); vec3 bk=sty>.5&&sty<1.5?mix(b,a,zone*step(.5,q.y)*step(q.y,2.)):mix(b*1.02,b*.86,zone); c=mix(mix(a*.5+b*.5,bk,smoothstep(.4,.05,px)),bk*mix(1.,.55,mo),nd); 
-        if(sty>1.5){ vec2 g=q/vec2(.30,.20); vec2 gi=floor(g),ge=min(fract(g),1.-fract(g))*vec2(.30,.20); float gm=1.-smoothstep(.002,.007+px,min(ge.x,ge.y)); float tri=abs(mod(gi.y,8.)-4.); float lt=step(.5,fract((gi.x+tri)/7.)); float gh=h21(gi); c=mix(${glc('#6b6c70')},${glc('#7d7e82')},gh); c=mix(c,mix(${glc('#a9aaac')},${glc('#bfc0c1')},gh),mix(lt,.5,smoothstep(.10,.3,px))); c*=1.-gm*.5*nd; }
+        if(sty>2.5){
+          // Alternating clay pavers inside a charcoal border.
+          float stripe=step(.8,q.y)*step(q.y,1.4)*step(.5,fract(q.x/1.2));
+          vec3 block=mix(mix(${glc('#afa99e')},${glc('#c5bdb0')},h),a,stripe);
+          c=mix(b*.74,block,step(.4,q.y)*step(q.y,1.8))*(1.-.34*mo*nd);
+        }
+        else if(sty>1.5){ vec2 g=q/vec2(.30,.20); vec2 gi=floor(g),ge=min(fract(g),1.-fract(g))*vec2(.30,.20); float gm=1.-smoothstep(.002,.007+px,min(ge.x,ge.y)); float tri=abs(mod(gi.y,8.)-4.); float lt=step(.5,fract((gi.x+tri)/7.)); float gh=h21(gi); c=mix(${glc('#6b6c70')},${glc('#7d7e82')},gh); c=mix(c,mix(${glc('#a9aaac')},${glc('#bfc0c1')},gh),mix(lt,.5,smoothstep(.10,.3,px))); c*=1.-gm*.5*nd; }
         else if(length(vWP.xz-vec2(520.,-950.))<430.){ vec2 g=q/vec2(.60,.30); g.x+=.5*step(1.,mod(g.y,2.)); vec2 ge=min(fract(g),1.-fract(g))*vec2(.60,.30); float gm=1.-smoothstep(.003,.009+px,min(ge.x,ge.y)); float gh=h21(floor(g)); c=mix(${glc('#8f8c86')},${glc('#b0aca3')},gh)*(1.-gm*.55*nd); c=mix(c,${glc('#6e6c6a')},step(.80,h21(vec2(floor(q.x/4.8),3.)))*step(2.4,mod(q.x,4.8))*.55); }
         float tc=step(.52,q.y)*step(q.y,.82); vec2 dt=fract(q/.0667)-.5; vec3 ty=${glc('#c99a2e')}*(.8+.3*h); ty*=1.-smoothstep(.34,.25,abs(dt.y))*.0+.18*smoothstep(.32,.2,length(dt))*nd; c=mix(c,ty,tc*.92*step(7.5,vK.y)); }
       vec4 dC=det(1.,vWP.xz/1.9),dA=det(2.,vWP.xz/.8); c*=(.52+.52*dC.b+.32*dA.b)*mix(.6,1.04,dC.a); c*=mix(1.,.66,smoothstep(.55,.8,n.a)*.8+smoothstep(.62,.9,texture2D(uNoise,vWP.xz*.61).r)*.25); vec4 dL=det(6.,vWP.xz/2.7); float lf=dL.a*smoothstep(.60,.86,n.a*.5+texture2D(uNoise,vWP.xz*.031).r*.5+.02)*uSeason.z*step(vK.x,.5); c=mix(c,mix(${glc('#6b5124')},${glc('#b58c35')},dL.b)*(.62+.45*dL.b),lf); vec3 wn=wNorm(normal); vec2 b=mix((dA.xy-.5)*.9+(dC.xy-.5)*.5,(dL.xy-.5)*1.5,lf); normal=vNorm(normalize(wn+vec3(b.x,0.,b.y)*step(.6,wn.y)*(1.-uWet*.6))); diffuseColor.rgb=c; roughnessFactor=mix(roughnessFactor,.62+.25*n.r,uWet*step(.6,wn.y)); }` });
     const C = this.wc = new Chunks(this.scene, mat, 200, { position: 3, normal: 3, uv: 2, aK: 2 });
-    for (const r of W.roads) { if (!r.maj) continue; const sty = /^(상장로|번영로|서학로)$/.test(r.n) && r.p[0][1] > 900 ? 2 : r.i % 3 === 0 ? 1 : 0, col2 = 0, lift = (r.i % 5) * .003;
+    for (const r of W.roads) { if (!r.maj) continue; const sty = /^(서황지로|감천로)$/.test(r.n) ? 3 : /^(상장로|번영로|서학로)$/.test(r.n) && r.p[0][1] > 900 ? 2 : r.i % 3 === 0 ? 1 : 0, col2 = 0, lift = (r.i % 5) * .003;
       for (const sd of [1, -1]) { let prev = null; const n0 = Math.max(1, Math.round(r.len / 3)), DS = []; for (let i = 0; i <= n0; i++) DS.push(i / n0 * r.len); for (const [s0, a0, b0] of r.drops || []) if (s0 === sd) for (const v of [a0 - .9, a0, b0, b0 + .9]) if (v > .1 && v < r.len - .1) DS.push(v); DS.sort((a, b) => a - b); for (let i = 0; i < DS.length; i++) { const d = DS[i]; if (i && d - DS[i - 1] < .04) continue; const [x, z, tx, tz] = polyAt(r, d), nx = -tz * sd, nz = tx * sd; const at = o => [x + nx * o, z + nz * o]; const ip = at(r.w + .2); let ok = roadD(ip[0], ip[1], r) > .15 && !W.apr(ip[0], ip[1]) && inside(ip[0], ip[1], 4) && !(railD(ip[0], ip[1]) < 5.5 && Math.abs(railD.y - heightAt(ip[0], ip[1])) < 2), wd = r.walk; if (ok) while (wd > .7 && roadD(...at(r.w + wd), r) < .12) wd -= .3; if (wd < .7) ok = false;
           const kf = ok ? kerbF(r, d, sd) : 1, wm = Math.min(1.3, wd * .6), cur = ok ? { i: at(r.w), c: at(r.w + .16), m: at(r.w + wm), e: at(r.w + wd - .11), o: at(r.w + wd), d, wd, wm, k: (kf - 1) * (SIDE_H - .018) } : null; if (cur && prev) { const g = C.at(x, z), h = p => heightAt(p[0], p[1]) + SIDE_H + lift, P = (p, dy = 0) => [p[0], h(p) + dy, p[1]]; const N = [-nx, 0, -nz], fl = sd > 0; const Q = (a, b, c, e, n, k, uv) => { g.cur.aK = k; fl ? g.quad(a, b, c, e, n, uv) : g.quad(b, a, e, c, n, [uv[1], uv[0], uv[3], uv[2]]); };
               Q(P(cur.i, -.25), P(prev.i, -.25), P(prev.i, prev.k), P(cur.i, cur.k), N, [1, 0], [[cur.d, 0], [prev.d, 0], [prev.d, .2], [cur.d, .2]]); Q(P(cur.i, cur.k), P(prev.i, prev.k), P(prev.c, prev.k), P(cur.c, cur.k), [0, 1, 0], [1, 0], [[cur.d, 0], [prev.d, 0], [prev.d, .16], [cur.d, .16]]); { const K = [0, sty + (r.ta && d < r.ta + 5.5 || r.tb && d > r.len - r.tb - 2.5 ? 8 : 0)]; Q(P(cur.c, cur.k), P(prev.c, prev.k), P(prev.m), P(cur.m), [0, 1, 0], K, [[cur.d, .16], [prev.d, .16], [prev.d, prev.wm], [cur.d, cur.wm]]); Q(P(cur.m), P(prev.m), P(prev.e), P(cur.e), [0, 1, 0], K, [[cur.d, cur.wm], [prev.d, prev.wm], [prev.d, prev.wd - .11], [cur.d, cur.wd - .11]]); Q(P(cur.e, .006), P(prev.e, .006), P(prev.o, .006), P(cur.o, .006), [0, 1, 0], [1, 0], [[cur.d, .3], [prev.d, .3], [prev.d, .41], [cur.d, .41]]); } Q(P(cur.o), P(prev.o), P(prev.o, -.4), P(cur.o, -.4), [nx, 0, nz], [1, 0], [[cur.d, 0], [prev.d, 0], [prev.d, .4], [cur.d, .4]]); }
@@ -61,6 +67,26 @@ export class Roads {
       }
 
       if (b - a < 4) continue;
+      // Two approach lanes diverge at 상장삼거리 (539). Stop the coloured
+      // guides before the arrows, stop bar and zebra on the existing road.
+      if(r.i===586 && r.b===539 && r.lanes===2 && r.n==='태백로') {
+        const end=r.len-r.tb-17, start=Math.max(a,end-43);
+        strip(r,start,end,r.w*.27,.43,[.14,.39,.34]);
+        strip(r,start,end,r.w*.75,.43,[.48,.22,.26]);
+      }
+      // A continuous single centre line leads to the tower. Short local
+      // links and courtyards stay unmarked, including the parking courts.
+      if(r.c==='r' && !r.oneWay && r.n==='서황지로' && r.w>=3.1) {
+        strip(r,a,b,0,.13,YE);
+        continue;
+      }
+      if(r.c==='s' && r.n && r.w>=2.35 && b-a>28 && urbanAt(...r.p[0])>.2) {
+        for(const side of [-1,1]) {
+          const o=side*(r.w-.26);
+          for(let d=a+1;d<b-1;d+=6.4)
+            strip(r,d,Math.min(d+5.6,b-1),o,.10,WH);
+        }
+      }
       if (r.c === 't' || r.c === 'p') { const lw = (r.w - .55) / 2; for (let d = a; d < b; d += 8) for (const s of [1, -1]) strip(r, d, Math.min(b, d + 3), s * (lw + .1), .12, WH); for (const s of [1, -1]) strip(r, a, b, s * (r.w - .5), .13, WH); }
       else if (r.c === 'm') { for (const s of [1, -1]) strip(r, a, b, s * (r.w - .42), .12, r.i % 2 ? YE : WH); }
       else if (r.c === 'r' && !r.oneWay && r.w>=2.65 && W.zoneAt && W.zoneAt(...r.p[0], 20) === 3) { strip(r, a, b, 0, .13, YE); for (const s of [1, -1]) strip(r, a, b, s * (r.w - .3), .13, WH); } else if (r.c === 'r' && r.w > 2.95) { if (!r.oneWay && r.len > 60 && r.i % 3 === 0) for (let d = a; d < b; d += 7) strip(r, d, Math.min(b, d + 3), 0, .11, YE); if (r.len > 24 && urbanAt(...r.p[0]) > .12) { const yl = r.i % 4 === 1; for (const s of [1, -1]) strip(r, a + (r.ta ? 1.2 : 0), b - (r.tb ? 1.2 : 0), s * (r.w - .56), .10, yl && s > 0 ? YE : WH); } }
@@ -80,13 +106,28 @@ export class Roads {
     this.lampGlow = std({ color: 0xdfe3e2, emissive: 0xffd9a0, emissiveIntensity: 1, roughness: .4 }, { key: 'glow', color: 'totalEmissiveRadiance*=uNight*9.;' }); const LS = new Scatter(sc, [[g.build(), steel], [h.build(), this.lampGlow, true]], { far: 420, name: 'lamp' });
 
 
+    // The curved bracket and green foot sleeve sit on existing light poles.
+    // Share one instanced mesh, culled independently from the lamp lights.
+    const trim=new Geo();
+    trim.tube([0,.02,0],[0,.55,0],.165,.126,10);
+    trim.tube([0,.55,0],[0,2.35,0],.118,.105,10,true);
+    for(const y of [.56,2.28,2.38]) trim.tube([0,y,0],[0,y+.05,0],.135,.135,10,true);
+    const ring=t=>[0,7.96+.4*Math.sin(t),.42+.4*Math.cos(t)];
+    for(let k=0;k<18;k++) trim.tube(ring(k*TAU/18),ring((k+1)*TAU/18),.033,.033,5);
+    for(const s of [-1,1]) trim.tube([0,7.76,.42+s*.34],[0,8.12,.42],.042,.042,5);
+    trim.tube([0,7.76,.08],[0,7.76,.76],.035,.035,5);
+    const brackets=new Scatter(sc,[[trim.build(),plain(0x356858,.52,.4)]],
+      {far:130,shadow:false,name:'lamp trim'});
+
     // --- concrete utility pole
     g = new Geo(); h = new Geo(); g.tube([0, -.5, 0], [0, 10.5, 0], .17, .11, 10, true); h.box(0, 9.6, 0, .95, .045, .045); h.box(0, 8.9, 0, .7, .04, .04); for (const x of [-.85, -.3, .3, .85]) h.tube([x, 9.65, 0], [x, 9.9, 0], .05, .035, 6, true); h.box(0, 6.2, .16, .16, .22, .08); const PO = new Scatter(sc, [[g.build(), conc], [h.build(), dark]], { far: 300, name: 'pole' });
     g = new Geo(); g.tube([.42, 7.3, 0], [.42, 8.35, 0], .27, .27, 12, true); g.tube([.42, 8.35, 0], [.42, 8.45, 0], .18, .1, 8, true); g.box(.2, 7.6, 0, .2, .03, .05); const TR = new Scatter(sc, [[g.build(), plain(0x7f8a86, .5, .3)]], { far: 220, name: 'trafo' });
     const wires = new Map(), wire = (a, b, sag) => { const k = Math.floor(a[0] / 240) + ',' + Math.floor(a[2] / 240); let w = wires.get(k); if (!w) wires.set(k, w = []); let p = a; for (let i = 1; i <= 7; i++) { const t = i / 7, q = [lerp(a[0], b[0], t), lerp(a[1], b[1], t) - sag * 4 * t * (1 - t), lerp(a[2], b[2], t)]; w.push(...p, ...q); p = q; } }; this.wire = wire;
     const CBL = this.cbl = new Chunks(this.scene, plain(0x17181a, .72), 120, undefined, true); const clear = (x, z, m) => { for (const b of W.cellOf(W.bg, x, z)) if (polyD(b.p, x, z) < m) return false; return riverD(x, z) > .4 && railD(x, z) > 7; };
     for (const R of W.roads) { const urb = urbanAt(R.p[0][0], R.p[0][1]);
-      if (R.maj) { let k = 0; for (let d = R.ta + 9; d < R.len - R.tb - 6; d += R.c === 'm' ? 27 : 31) { const s = R.c === 'm' ? (k++ % 2 ? 1 : -1) : (k++ % 2 ? 1 : -1), [x, z, tx, tz] = polyAt(R, d), o = R.w + .55, a = x - tz * s * o, b = z + tx * s * o; if (roadD(a, b, R) < .4 || !inside(a, b, 6) || railD(a, b) < 7 || W.nearDoor(a, b, 1.05)) continue; { let hit = roadD(a, b) < .1; for (const q of W.cellOf(W.bg, a, b)) if (polyD(q.p, a, b) < .2) hit = true; if (hit) continue; } const y = heightAt(a, b) + SIDE_H, yaw = Math.atan2(tz * s, -tx * s); LS.add(a, y, b, yaw); W.addSolid(a, b, .16, 9, 'lamp'); const lx = a + tz * s * 2.25, lz = b - tx * s * 2.25; this.lamps.push([lx, y + 8.7, lz]); } }
+      if (R.maj) { let k = 0; for (let d = R.ta + 9; d < R.len - R.tb - 6; d += R.c === 'm' ? 27 : 31) { const s = R.c === 'm' ? (k++ % 2 ? 1 : -1) : (k++ % 2 ? 1 : -1), [x, z, tx, tz] = polyAt(R, d), o = R.w + .55, a = x - tz * s * o, b = z + tx * s * o; if (roadD(a, b, R) < .4 || !inside(a, b, 6) || railD(a, b) < 7 || W.nearDoor(a, b, 1.05)) continue; { let hit = roadD(a, b) < .1; for (const q of W.cellOf(W.bg, a, b)) if (polyD(q.p, a, b) < .2) hit = true; if (hit) continue; } const y = heightAt(a, b) + SIDE_H, yaw = Math.atan2(tz * s, -tx * s); LS.add(a, y, b, yaw);
+        if(/^(태백로|고원로|황지로|상장로|감천로)$/.test(R.n)) brackets.add(a,y,b,yaw);
+        W.addSolid(a, b, .16, 9, 'lamp'); const lx = a + tz * s * 2.25, lz = b - tx * s * 2.25; this.lamps.push([lx, y + 8.7, lz]); } }
       else if (!R.walkOnly && !R.localAccess && urb > .10 && R.len > 24 && !R.arc && !(W.stationAt && W.stationAt(R.p[0][0], R.p[0][1], 55))) { const s = R.i % 2 ? 1 : -1; let prev = null, k = 0; for (let d = Math.max(R.ta, 1) + 2.5; d < R.len - 2; d += 31) { let ok = false, a, b, tx, tz; for (const o of [R.w + .35, -(R.w + .35)]) { const [x, z, ux, uz] = polyAt(R, d); tx = ux; tz = uz; a = x - uz * s * o; b = z + ux * s * o; if (!W.nearDoor(a, b, .85) && roadD(a, b) > .28 && clear(a, b, .25) && inside(a, b, 6) && !(W.arcD && W.arcD(a, b) < 1.5)) { ok = true; break; } } if (!ok) { prev = null; continue; } const y = heightAt(a, b), yaw = Math.atan2(tx, tz); PO.add(a, y, b, yaw); W.addSolid(a, b, .2, 10, 'pole'); if (r() < .3) TR.add(a, y, b, yaw); const nx = Math.cos(yaw), nz = -Math.sin(yaw); if (prev) { for (const [o, h2] of [[-.85, 9.9], [-.3, 9.9], [.85, 9.9], [-.6, 8.95], [.25, 8.95]]) wire([prev[0] + prev[3] * o, prev[1] + h2, prev[2] + prev[4] * o], [a + nx * o, y + h2, b + nz * o], .45); { const G2 = CBL.at(a, b), run = (h0, sg, r0, off) => { let p = null; for (let i = 0; i <= 9; i++) { const t = i / 9, w = Math.sin(t * 31 + a) * .015, q = [lerp(prev[0], a, t) + nx * (off + w), lerp(prev[1] + h0, y + h0, t) - sg * 4 * t * (1 - t), lerp(prev[2], b, t) + nz * (off + w)]; if (p) G2.tube(p, q, r0, r0, 5); p = q; } }; const m = urb > .35 ? 4 : 2, h = 6.55 + r() * .3; for (let i = 0; i < m; i++) run(h - i * .10 + r() * .05, .42 + r() * .42 + i * .06, [.040, .026, .032, .018][i], (i - 1) * .05); const t = .06 + r() * .05, bx = lerp(prev[0], a, t), bz = lerp(prev[2], b, t); G2.box(bx, lerp(prev[1] + h, y + h, t) - .5 * 4 * t * (1 - t) - .06, bz, .24, .055, .06, Math.atan2(-(b - prev[2]), a - prev[0])); if (r() < .5) { const R0 = .20 + r() * .10; let pp = null; for (let i = 0; i <= 10; i++) { const e = i / 10 * 6.283, q = [a + nx * .17 + Math.cos(yaw) * 0 + nx * Math.cos(e) * R0 * .25 + (a - prev[0]) / 31 * Math.cos(e) * R0, y + 6.1 + Math.sin(e) * R0, b + nz * .17 + (b - prev[2]) / 31 * Math.cos(e) * R0]; if (pp) G2.tube(pp, q, .022, .022, 5); pp = q; } } G2.box(a + nx * .16, y + 6.6, b + nz * .16, .05, .22, .05, yaw); } } prev = [a, y, b, nx, nz]; if (k++ % 2 === 0) { const L = [a - tz * -s * 0, y + 6.3, b]; this.lamps.push(L); }
           // service drops to the nearest houses
           let c = 0; W.near(W.bg, a, b, q => { if (c > 2 || q.wd) return; const e = Math.hypot(q.cx - a, q.cz - b); if (e < 17) { q.wd = 1; c++; const p = q.p.reduce((m, v) => Math.hypot(v[0] - a, v[1] - b) < Math.hypot(m[0] - a, m[1] - b) ? v : m); wire([a, y + 8.3, b], [p[0], q.y + Math.min(q.f * 2.9, 8) - .3, p[1]], .5); } }); } } }
@@ -101,7 +142,7 @@ export class Roads {
     // --- guard rails along the river side of main roads, and green name signs
     g = new Geo(); for (const x of [-1.9, 0, 1.9]) g.box(x, .42, -.06, .05, .42, .05); g.box(0, .66, .02, 2, .15, .03); g.box(0, .66, .055, 2, .05, .02); const GR = new Scatter(sc, [[g.build(), plain(0xb9bdbf, .42, .65)]], { far: 230, name: 'guard' }); this.guards = 0;
     for (const R of W.roads) if (R.maj || R.c === 'r') for (const s of [1, -1]) for (let d = 2 + R.ta; d < R.len - R.tb - 2; d += 4) { const [x, z, tx, tz] = polyAt(R, d), o = R.w + (R.maj ? 2.35 : .45), a = x - tz * s * o, b = z + tx * s * o, q = [x - tz * s * (o + 3.2), z + tx * s * (o + 3.2)]; if (roadD(a, b, R) < .5 || riverD(x, z) < 2.2) continue; const rv = riverD(q[0], q[1]), drop = heightAt(a, b) - heightAt(x - tz * s * (o + 7), z + tx * s * (o + 7)); if (rv < 0 && riverD(a, b) > -.2 || drop > 2.6 && urbanAt(a, b) < .3 || riverD(a, b) < 0) { GR.add(a, heightAt(a, b) + (R.maj ? SIDE_H : 0), b, Math.atan2(tz * s, -tx * s)); this.guards++; } }
-    CBL.finish(); this.S = [LS, PO, TR, SP, GR].map(s => s.finish()); this.wires = []; const wm = lineMat(0x17191b, .85); for (const w of wires.values()) { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(w, 3)); q.computeBoundingSphere(); const l = new THREE.LineSegments(q, wm); l.matrixAutoUpdate = false; sc.add(l); this.wires.push(l); }
+    CBL.finish(); this.S = [LS, PO, TR, SP, GR, brackets].map(s => s.finish()); this.wires = []; const wm = lineMat(0x17191b, .85); for (const w of wires.values()) { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(w, 3)); q.computeBoundingSphere(); const l = new THREE.LineSegments(q, wm); l.matrixAutoUpdate = false; sc.add(l); this.wires.push(l); }
     this.lights = Array.from({ length: 6 }, () => { const l = new THREE.PointLight(0xffd5a6, 0, 26, 2); sc.add(l); return l; });
   }
   update(dt, cam, fr, t) {

@@ -6,7 +6,7 @@ import { Signs } from './signs.js';
 import { h11, f32 } from './trim.js';
 import { Fronts, shopDoor } from './shopfront.js';
 import { streetFront, shopLayouts } from './frontages.js';
-import { elevations, elevationMaterial, dressStreet } from './roadview.js';
+import { wall, elevations, elevationMaterial, dressStreet } from './roadview.js';
 import { finishes, dressPlace, panelled } from './namedPlaces.js';
 import { W, heightAt, roadD, roadRoom, polyD, riverD, railD, inside } from './world.js';
 
@@ -85,6 +85,17 @@ if(st>22.5){ float s=step(.5,fract(p.x/.62)); dc=mix(base,vec3(.60,.58,.53),s*st
   // Masonry near the slab edge receives less sky. Tie the shadow and
   // rain marks to the actual floor pitch, including partially exposed bases.
   if(st>2.5 && st<3.5 && body) {
+    // Recessed red-brick ends and a light rendered border on old walk-ups.
+    if(fl<3.5 && len>6. && len<15. && ag>.59) {
+      vec2 course=vec2(p.x/.245,p.y/.089);
+      course.x+=.5*mod(floor(course.y),2.);
+      vec2 edge=abs(fract(course)-.5);
+      float joint=smoothstep(.43,.5,max(edge.x,edge.y));
+      float fade=1.-smoothstep(.024,.11,pw);
+      vec3 clay=vec3(.208,.082,.057)*(.75+.37*h21(floor(course)));
+      float inset=smoothstep(.22,.31,min(p.x,len-p.x))*smoothstep(.54,.63,p.y);
+      dc=mix(dc,mix(vec3(.196,.093,.073),clay+vec3(.095)*joint,fade),inset*.92);
+    }
     float below=max(0.,cfh-fy);
     float lip=1.-smoothstep(.04,.42+pw,below);
     float edgeRun=smoothstep(.58,.84,.48*nB.a+.52*nA.g);
@@ -656,6 +667,36 @@ export class Buildings {
     D = Math.min(D, 1.7); box(-hw, hw, 0, D, y); // no depth in front: the flight turns along the wall
     const sd = heightAt(...at(hw + 2, D / 2)) > heightAt(...at(-hw - 2, D / 2)) ? 1 : -1; for (let k = 0; k < 40; k++) { const s0 = hw + k * .30, h = y - (k + 1) * .165; if (roadRoom(...at(sd * (s0 + .16), 0), ...N, .16, D, .12) < D) break; if (!open(sd * (s0 + .16),D/2,.16) || !open(sd * (s0 + .16),D,.16)) break; if (h < heightAt(...at(sd * (s0 + .3), D / 2)) - .02) break; box(Math.min(sd * s0, sd * (s0 + .32)), Math.max(sd * s0, sd * (s0 + .32)), .02, D, h); }
     if (n > 2) { const R = col('#8f9496'); g.cur.color = [R.r, R.g, R.b]; for (const h of [.5, 1]) { const q = at(0, D - .06); g.box(q[0], y + h, q[1], hw, .025, .025, yaw); } for (let e = 0; e <= 4; e++) { const q = at(-hw + e * hw / 2, D - .06); g.box(q[0], y + .5, q[1], .025, .5, .025, yaw); } } }
+  // Older walk-ups have a row of sheltered stair doors rather than a
+  // single entrance tower. Work in metres along one long, clear wall.
+  walkup(c,b,i,L) {
+    const f=wall(c.f,this.signs,b,i), a=b.p[i], q=b.p[(i+1)%b.p.length];
+    const nx=(a[1]-q[1])/L, nz=(q[0]-a[0])/L;
+    const count=Math.max(1,Math.round(L/12));
+    const dark='#35424a', stone='#c0bdb2';
+    for(let j=0;j<count;j++) {
+      const s=L*((j+.5)/count-.5);
+      const x=a[0]+nz*(s+L/2), z=a[1]-nx*(s+L/2);
+      if(roadRoom(x,z,nx,nz,1.65,1.48)<1.48 ||
+         W.cellOf(W.bg,x,z).some(o=>o!==b && polyD(o.p,x,z)<2.3)) continue;
+      const drop=b.y-heightAt(x+nx,z+nz);
+      if(drop<-.32 || drop>.74) continue;
+      f.box(s,1.18,3.07,2.4,stone,.13,.18);
+      f.pane(s,1.11,1.86,2.28,2,'#374c51',dark,.83,.19);
+      for(const t of [-1,1]) f.box(s+t*.087,1.05,.04,.52,'#c1c4bc',.29,.06);
+      f.box(s,2.44,3.06,.34,stone,1.28,1.28);
+      f.box(s,2.66,3.16,.10,dark,1.36,1.36);
+      // The return from the eaves bends back to a vertical drain.
+      f.box(s+1.44,2.37,.09,.51,dark,1.35,.09);
+      f.box(s+1.44,2.12,.09,.09,dark,1.35,1.22);
+      f.box(s+1.44,1.04,.09,2.2,dark,.21,.09);
+      for(let k=1;k<b.f;k++) {
+        const h=b.fh*k+.84;
+        f.box(s,h,3.1,.058,dark,.42,.08);
+        for(let m=-5;m<=5;m++)f.box(s+m*.29,h-.36,.026,.72,'#71797b',.39,.032);
+      }
+    }
+  }
   aptExtras(c, b, r, y, H, top, seed) { const P = b.p, n = P.length, g = c.f, fh = b.fh; const L = i => Math.hypot(P[(i + 1) % n][0] - P[i][0], P[(i + 1) % n][1] - P[i][1]); let li = 0; for (let i = 0; i < n; i++) if (L(i) > L(li)) li = i; const C = col('#d5d0c4'), ends = [];
     for (let i = 0; i < n; i++) { const a = P[i], q = P[(i + 1) % n], l = L(i), N = [-(q[1] - a[1]) / l, (q[0] - a[0]) / l], m = [(a[0] + q[0]) / 2, (a[1] + q[1]) / 2], yaw = Math.atan2(N[0], N[1]);
       if (l > 17) {
@@ -672,6 +713,10 @@ export class Buildings {
       if(panels.some(([, ,n])=>nx*n[0]+nz*n[1]>.83)) continue;
       panels.push(side);
       if(panels.length===2) break;
+    }
+    if (b.f===3 && b.Y<1995 && b.n?.includes('연립')) {
+      const side=b.p[b.front] && L(b.front)>17 ? b.front : li;
+      if(L(side)>17) this.walkup(c,b,side,L(side));
     }
     for (const [l, m, N] of panels) { const w = Math.min(6, l * .6, H * .42), h = w * .78, u = b.d ? this.atlas.num(b.d) : null, v = this.atlas.nm(b.n), y1 = y + H - Math.min(3.2, H * .24); if (u) this.sign(c, u, m[0], y1, m[1], w, h, N[0], N[1], .02); if (v) { const pw = this.atlas.nmw(b.n), sw = Math.min(l * .84, pw * .042), sh = sw * 24 / pw; this.sign(c, v, m[0], y1 - (u ? h * .5 + sh * .5 + .1 : 0), m[1], sw, sh, N[0], N[1], .02); } }
     if (b.k !== 'f') return; // lift housings on the tall ones, stair heads on the walk-ups

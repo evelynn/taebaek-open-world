@@ -26,6 +26,23 @@ export class Traffic {
     // the court of the city hall is full on a working day: three rows across it and one along the west wing
     const ch = []; for (let k = 0; k < 11; k++) { ch.push([100 + k * 2.6, 24.6, 0], [103 + k * 2.6, 32.2, Math.PI]); if (k < 9) ch.push([104 + k * 2.6, 41.5, 0]); if (k < 7) ch.push([92.4, 34 + k * 2.6, Math.PI / 2]); }
     for (const [x, z, y, car] of [...ch, ...(W.bays || []).map(q => [q[0], q[1], q[2], 1]), ...(W.pock || []), ...(W.lotC || []).map(q => [q[0], q[1], q[2], q[3] === 'bus' ? 'bus' : q[3] ? 0 : 2])]) { let bad = false; for (const q of W.cellOf(W.bg, x, z)) if (polyD(q.p, x, z) < 1.6) bad = true; { const s = Math.sin(y) * 2.2, c = Math.cos(y) * 2.2, h = [heightAt(x + s, z + c), heightAt(x - s, z - c), heightAt(x + c * .5, z - s * .5), heightAt(x - c * .5, z + s * .5)]; if (Math.max(...h) - Math.min(...h) > .75) bad = true; } if (!bad && (car === 2 || car === 'bus' || r() < .75)) add(x, z, y + (car !== 'bus' && r() < .3 ? Math.PI : 0), car); } 
+    // Parallel kerb candidates along the approach to the observation tower.
+    // Pass them through the normal collision, doorway and footway checks.
+    const R=W.roads[1588];
+    if(R?.n==='서황지로' && !R.oneWay && !R.walkOnly && !R.localAccess) {
+      const row=[];
+      for(let d=19;d<R.len-16;d+=6.2) {
+        if(steep(R,d) || R.humps?.some(h=>Math.abs(h-d)<5))continue;
+        const [x,z,tx,tz]=polyAt(R,d),o=R.w+.36;
+        const v=makeVehicle(row.length%3===1?'suv':'sedan',x-tz*o,z+tx*o,
+          Math.atan2(tx,tz),{color:row.length%3===0?'#3a4048':'#e1e3e2'});
+        v.parked=1;
+        v.fixed=0;
+        v.kerb={R,dir:1,d,o,x:v.x,z:v.z,yaw:v.yaw};
+        row.push(v);
+      }
+      this.parked.unshift(...row);
+    }
     // Keep the pedestrian aisle from the street to Lotte Super clear.
     // Cull after generation so that other lots keep their original cars.
     this.parked = this.parked.filter(v => v.x<188 || v.x>204 || Math.abs(v.z-910+.087*(v.x-195))>2.7);

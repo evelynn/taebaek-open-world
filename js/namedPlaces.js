@@ -1,11 +1,13 @@
 // Street observations for named map points. Keys refer to world building IDs.
 // Reference links and uncertainty are recorded in resource/places/catalog.js.
+import { col as colour } from './core.js';
 import { wall } from './roadview.js';
 
 export const finishes = {
   133: '#d7cebc', // 태백시 공공산후조리원
   27: '#e3dfd3', // 옛 강원관광대학교 본관
   282: '#e9e6df', // 하이마트 도로 쪽 매장
+  329: '#927461', // 힐탑모텔
   593: '#e2e3de', // 이지스모텔
   236: '#393e44', // 성지사우나
   347: '#c0bdb7', // 황연동 행정복지센터
@@ -192,6 +194,29 @@ export function dressPlace(c,b,signs) {
       if (i===6) f.pane(0,1.45,1.84,1.07,2,'#42545a','#edf0e7',0,.115);
     }
   }
+  // Facing the approach alongside the round observation tower.
+  if(id===427 && b.sh?.some(t=>t[0].includes('산부인과'))) {
+    const f=wall(c.f,signs,b,2);
+    f.box(0,top+.9,6.5,1.84,'#384347',.14,.18);
+    f.text(0,top+.9,6.2,1.51,'산부인과','#254f4b',white,.18);
+  }
+  if(id===329) {
+    const f=wall(c.f,signs,b,3);
+    f.tiles(0,(top+base)/2,f.L,top-base,'#937664',1.1,.55);
+    f.pane(0,(top+base)/2,1.48,top-base,1,'#274854',ink,0);
+    for(let j=1;j<b.f;j++) {
+      const y=base+(j-.5)*b.fh;
+      for(const side of [-1,1]) {
+        const x=side*f.L*.28;
+        f.pane(x,y,1.77,1.66,2,glass,white,0);
+        f.box(x,y-.87,2.05,.13,white,.31,.25);
+        f.box(side*f.L*.28,y-b.fh*.48,f.L*.44,.14,'#d5c6ae',.18,.13);
+      }
+    }
+    f.text(f.L*.28,top-.53,3.25,.63,'Hill Top','#846a5b',white);
+    f.text(0,base-.66,f.L*.88,1.12,'힐 탑 모 텔','#c8d0d5','#334559');
+    return;
+  }
   if (!tint) return;
   const face=i=>wall(c.f,signs,b,i);
   const {L,box,tiles,pane,text,arc,canopy}=face(b.front);
@@ -208,7 +233,7 @@ export function dressPlace(c,b,signs) {
       const h=base+(j-.5)*b.fh, v=b.fh*height;
       for(let k=0;k<cols;k++){
         const s=(k-(cols-1)/2)*w;
-        if((id===287 && k!==1) || ((id===430||id===593) && (k===2||k===3))) continue;
+        if((id===287 && k!==1) || (id===430 && (k===2||k===3))) continue;
         pane(s,h,w*width,v,2,colour,frame,.7);
         if(arched) arc(s,h+v/2-.05,w*width/2,.54,colour,true);
       }
@@ -221,6 +246,55 @@ export function dressPlace(c,b,signs) {
   };
   const sill=base+.12, h=top-sill;
   if(panelled(b,b.front)&&h>.5) tiles(0,sill+h/2,L,h,tint,1.12,.58);
+  // Keep the motel entrance on the long face. The twin drums sit on the
+  // short station-facing return, above the pedestrian level of the arcade.
+  if(id===593) {
+    const g=c.f, f=face(3), [ax,az]=b.p[3], [bx,bz]=b.p[4];
+    const nx=(az-bz)/f.L, nz=(bx-ax)/f.L;
+    const pos=(x,y,d)=>[ax+nz*x+nx*d,b.y+y,az-nx*x+nz*d];
+    const surface=(hex,kind=24)=>{
+      const col=colour(hex);
+      g.cur.color=[col.r,col.g,col.b]; g.cur.aS=[kind,.48,1,1]; g.cur.aU=[0,0,1,1];
+    };
+    function drum(x,d,r,h,lettering) {
+      const at=y=>pos(x,y,d);
+      const tube=(y,z,r0,r1,c)=>{surface(c);g.tube(at(y),at(z),r0,r1,24,true)};
+      tube(3.12,h,r,r,tint);
+      tube(2.88,3.52,r+.045,r+.045,ink);
+      const rim=(a,y)=>pos(x+Math.sin(a)*(r+.023),y,d+Math.cos(a)*(r+.023));
+      for(let j=0;j<b.f;j++) {
+        const lo=3.55+(h-3.55)*j/b.f;
+        const hi=lo+(h-3.55)/b.f-.07;
+        for(const side of [-1,1]) for(let k=0;k<3;k++) {
+          const a=side*.71+(k-1.5)*.16, t=a+.16;
+          surface('#418c8e',25);
+          g.face(rim(a,lo),rim(t,lo),rim(t,hi),rim(a,hi),
+                 [nx*Math.cos(a)+nz*Math.sin(a),0,nz*Math.cos(a)-nx*Math.sin(a)]);
+        }
+      }
+      tube(h-.15,h+.08,r+.075,r+.075,silver);
+      for(let j=0;j<7;j++){
+        const a=j*Math.PI/14, z=(j+1)*Math.PI/14;
+        tube(h+r*Math.sin(a),h+r*Math.sin(z),r*Math.cos(a),r*Math.cos(z),'#545459');
+      }
+      tube(h+r-.06,h+r+.29,.22,.32,'#746457');
+      tube(h+r+.29,h+r+.76,.32,.013,'#665345');
+      if(lettering) for(const [j,ch] of [...'이지스'].entries())
+        signs.add('glass',{s:ch,n:ch,c:'#453943',f:'black'},...pos(x,h-2.7-j*1.48,d+r+.06),nx,nz,1.02,1.31,.035,.85);
+    }
+    drum(.56,-.92,1.12,top+1.02,false);
+    drum(f.L+1.24,-.45,1.73,top+2.62,true);
+    for(const y of [top*.36,top*.68]) {
+      f.pane(.38,y,1.27,2.57,2,glass,white,.68);
+      f.arc(.38,y+1.2,.65,.55,glass,true,.2);
+      f.box(.38,y-1.26,1.61,.15,white,.56,.54);
+      for(let k=-3;k<=3;k++)f.box(.38+k*.218,y-.92,.055,.6,white,.51,.08);
+      f.box(.38,y-.6,1.53,.09,white,.54,.12);
+    }
+    rows(5,.49,.48,glass);
+    for(let j=1;j<b.f;j++)band(base+j*b.fh,.12,silver);
+    return;
+  }
   switch(id) {
     case 133: {
       const front=face(2), end=face(1), brick='#b2836b';
@@ -313,7 +387,7 @@ export function dressPlace(c,b,signs) {
       text(0,sill+.78,15,1,'HOTEL CASTELLO  REGENCY',null,'#d2aa66');
       break;
     }
-    case 593: case 287: case 430: { // 서로 다른 유리 계단실과 객실 창
+    case 287: case 430: { // 서로 다른 유리 계단실과 객실 창
       const x=id===287?.21*L:0, w=id===287?L*.28:L*.18;
       rows(id===287?3:6,.54,.51,glass);
       for(let k=0;k<3;k++){
@@ -322,8 +396,8 @@ export function dressPlace(c,b,signs) {
       }
       for(let j=1;j<(b.tf||b.f);j++){
         const y=base+(j-.5)*b.fh;
-        if(id===287||id===593){
-          const s=id===287?-.33*L:-.414*L;
+        if(id===287){
+          const s=-.33*L;
           box(s,y,b.fh*.74,b.fh*.72,tint,.30,.21);
           arc(s,y,.77,.77,silver,false,.32);
           arc(s,y,.66,.66,glass,false,.35);

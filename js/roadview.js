@@ -7,6 +7,9 @@ import { col } from './core.js';
 // tenant, number of bays and the door bay. Null reserves a gap in the row.
 // Unlocated tenants remain in the floor directory, never behind a different sign.
 export const elevations = new Map([
+  // Gamcheon-ro, read from left to right when looking south.
+  [1076,{tint:'#d8deda',faces:{3:[['원조태성실비식당',10,6]]}}],
+  [1168,{tint:'#c3c8c9',faces:{2:[['뚜레쥬르',6,4],['죽이야기',3,1]]}}],
   [55,{tint:'#d0a399',faces:{
     3:[['세븐일레븐',5,3],['터공인중개사사무소',3,1],[null,2],
        ['수제돈까스쌍둥이네',4,2],['오늘도참예쁘다',3,1],['헤어데코',3,1]]
@@ -165,6 +168,44 @@ export function dressStreet(c,b,signs) {
   const {L,box,tiles,pane,text,canopy}=face(b.front);
   const top=b.hb, base=b.g0, id=b.i;
   const band=(s,h,w,v,n)=>pane(s,h,w,v,n,'#325976','#202a33',.62);
+  if (id===1076) {
+    const red='#a42f39', wine='#672632', frame='#39696d';
+    tiles(0,(top+3.8)/2,L,top-3.8,'#e0e4df',1.25,.84);
+    pane(0,5.25,L-.5,2.48,6,'#65949c',frame,0);
+    for(const side of [-1,1]) {
+      pane(side*L*.29,8.6,2.1,1.53,2,blue,light,0);
+      pane(side*L*.29,11.85,2.1,1.53,2,blue,light,0);
+    }
+    box(0,3.37,L,1.28,red,.22,.20);
+    text(-L*.39,3.37,L*.19,.97,'원조  한우전문',red,'#f8da80',.241);
+    text(L*.08,3.37,L*.72,1.2,'태 성 실 비 식 당',red,light,.244);
+    for(let j=-1;j<=1;j++) canopy(j*L/3,L/3-.07,2.79,wine,.99);
+    const e=b.ten[0];
+    if(e) text(e.s+e.door.offset,2.39,3.65,.27,'건물 뒤 주차장 이용하세요',red,light,.12);
+    return;
+  }
+  if (id===1168) {
+    const green='#163b35', slate='#263743';
+    const v=top-base;
+    tiles(0,base+v/2,L,v,'#bec6c6',1.3,.67);
+    pane(0,base+v*.20,L-.45,v*.35,13,'#386174',slate,0);
+    pane(0,base+v*.76,L-.45,v*.34,12,'#234657',slate,0);
+    for(const {s,w,t} of b.ten) {
+      const cafe=t.n==='뚜레쥬르';
+      box(s,3.35,w-.03,1.35,green,.25,.22);
+      text(s,3.35,w*.91,1.03,cafe?'TOUS les JOURS  Café':'죽이야기',green,'#f8f4db',.28);
+      canopy(s,w-.12,2.72,cafe?'#aa9e86':green,.79);
+      for(const side of [-1,1]) box(s+side*(w/2-.12),1.4,.19,2.8,green,.18,.17);
+    }
+    const y=base+v*.466;
+    box(0,y,L*.63,1.22,light,.26,.22);
+    text(-L*.094,y,L*.32,1.02,'아맛나',light,ink,.28);
+    text(L*.145,y,L*.15,1.02,'포차',light,'#b82737',.28);
+    text(0,base+.56,4,.32,'2층    아 맛 나 포 차    2층',slate,light,.31);
+    box(0,top-.15,L,.91,slate,.22,.24);
+    text(L*.28,top-.15,L*.35,.75,'미뉴에트  Minuet',slate,light,.25);
+    return;
+  }
   for(const e of b.ten) {
     const f=face(e.i), {s,w,t}=e, [bg,fg,label]=boards[t.n] || [ink,light];
     const high=id===123 || id===4850, h=high?1.32:id===206?1.04:.94;

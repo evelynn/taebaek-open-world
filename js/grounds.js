@@ -17,6 +17,10 @@ export function grounds() {
   const cover = (x0, z0, x1, z1, f) => { for (let j = Math.floor((z0 - W.z0) * sz); j <= (z1 - W.z0) * sz; j++) for (let i = Math.floor((x0 - W.x0) * sx); i <= (x1 - W.x0) * sx; i++) { if (i < 0 || j < 0 || i >= L.w || j >= L.h) continue; const c = f((i + .5) / sx + W.x0, (j + .5) / sz + W.z0); if (c) { const k = (j * L.w + i) * 4; L.d[k] = c[0]; L.d[k + 1] = c[1]; L.d[k + 2] = c[2]; } } };
   W.apr0 = (x, z, m) => { for (const a of W.aprons) { const dx = a[2] - a[0], dz = a[3] - a[1], t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)); if (Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) < a[4] + m) return true; } return false; };
   const house = (x, z, m) => { for (const b of W.cellOf(W.bg, x, z)) if (polyD(b.p, x, z) < m) return true; return false; }, A = W.aprons = [], add = (F, pts, hw) => { for (let i = 1; i < pts.length; i++) A.push([...F.X(...pts[i - 1]), ...F.X(...pts[i]), hw]); };
+  // Access from the existing service lane between the long sides of
+  // blocks 1 and 2. Surface only: no through traffic or new route IDs.
+  if(W.b[217].n==='황지연립주택' && W.b[391].n===W.b[217].n)
+    A.push([-170.4,-1410.85,-165.65,-1359.1,2.85]);
   // ------------------------------------------------------------- 태백역: asphalt right up to the station kerb, round the island, and a strip for cars on the west
   add(STN, [[-15, 17.6], [6, 17.4], [17, 16.2]], 3.4); add(STN, [[-13, 32], [-6, 33.5], [2, 30.6], [12, 27], [22, 23]], 4.2); add(STN, [[-15, 36], [-8, 38.6]], 4); add(STN, [[31, 11], [46, 11]], 5.4); add(STN, [[30, 13], [31, 21]], 3.4);
   cover(-90, -1300, 10, -1240, (x, z) => { const a = x - STN.c[0], b = z - STN.c[1], u = a * STN.T[0] + b * STN.T[1], v = a * STN.N[0] + b * STN.N[1]; return u > -26 && u < 54 && v > 3 && v < 30 && !(u > 22 && v < 5) ? [0, 0, 255] : null; });

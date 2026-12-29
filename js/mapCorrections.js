@@ -260,5 +260,16 @@ export function correctBuildings(w, heightAt) {
     s:'gov',o:1,k:'f',r:'n',surveyRoof:'#858e89',familyCentre:true,
     y0:Math.min(...y),y1:Math.max(...y)})-1;
   w.poi.push(['gov','태백시 통합가족센터',37,78,id]);
+  // The upper bar shares the bakery address, not its street-level door.
+  const pub = w.b[1168].sh?.find(t => t[0] === '아맛나포차');
+  if (pub) pub[5] = 2;
+  const grill = w.b[1076].sh?.find(t => t[0] === '원조태성실비식당');
+  if (grill) grill[2] = '한우 전문점';
+  for (const b of w.b) {
+    if (b.n === '황지연립주택' && b.f === 3) {
+      b.surveyRoof = '#478497';
+      b.tint = '#d1cfc4';
+    }
+  }
   estateBuildings(w,heightAt);
 }

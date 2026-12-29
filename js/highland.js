@@ -1,3 +1,4 @@
+import {heightAt} from './world.js';
 import {events,previewSeason} from './seasonScenes.js';
 
 const $=id=>document.getElementById(id);
@@ -6,7 +7,14 @@ const views=[
   ['황지동의 아침',-489,209,-1490,428,86,-1385,36,7.08],
   ['태백역 앞 광장',236,104,-1560,-126,51,-1112,47,17.35],
   ['고원의 능선',885,165,-420,30,74,-350,41,17.12],
-  ['황지동 야경',-411,195,-1430,428,69,-1228,39,18.5]
+  ['황지동 야경',-411,195,-1430,428,69,-1228,39,18.5],
+  // Street views use camera and target heights above local ground. Avoid
+  // the aerial camera's 23 m drift through walls, railings and oncoming cars.
+  ['역 앞 교통섬과 터미널',-26,6.4,-1272,48,4.6,-1311,51,14.3,true],
+  ['이지스와 힐탑',-44,2.25,-1294,-73,12,-1312,56,15.1,true],
+  ['황지 연립주택 안길',-166,1.72,-1363,-169,2.6,-1394,63,13.6,true],
+  ['서황지로와 전망탑',481,2.1,-797,491,7.5,-766,61,16.1,true],
+  ['감천로 상가',193,2.15,634,192,5.8,652,59,15.8,true]
 ];
 export function highland(game,sky,R) {
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
@@ -115,7 +123,15 @@ export function highland(game,sky,R) {
     }
     if(!self.__TEST || !city.hidden || festival) sky.hour=hour;
     if(festival && city.hidden) return previewSeason(cam,sky.season,t);
-    const [,x,y,z,a,b,c,fov]=views[index];
+    const [,x,y,z,a,b,c,fov,street]=views[index];
+    if(street) {
+      const target=heightAt(a,c)+b;
+      cam.position.set(x,heightAt(x,z)+y,z);
+      cam.fov=fov;
+      cam.updateProjectionMatrix();
+      cam.lookAt(a,target,c);
+      return {x:a,y:target,z:c};
+    }
     const glide=Math.sin(t*.047), lift=Math.sin(t*.071);
     cam.position.set(x+glide*18,y+lift*4,z+glide*23);
     cam.fov=fov-1.6*glide;
