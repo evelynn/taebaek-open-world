@@ -51,7 +51,9 @@ const STEP = [5.2, 12.5, 38], BODIES = new Set(), UV = new V3(), UQ = new THREE.
 class Feet {
   constructor(scene) { const g = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -8, vertexShader: 'varying vec2 u; varying float a; void main(){ u=position.xz; a=length(instanceMatrix[1].xyz); vec4 w=instanceMatrix*vec4(position,1.); a*=smoothstep(40.,26.,distance(w.xyz,cameraPosition)); gl_Position=projectionMatrix*viewMatrix*w; }', fragmentShader: 'varying vec2 u; varying float a; void main(){ float d=dot(u,u); gl_FragColor=vec4(.010,.011,.014,a*pow(max(0.,1.-d),1.1)); }' }); this.I = new THREE.InstancedMesh(g, m, 180); this.I.frustumCulled = false; this.I.renderOrder = 14; this.I.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(this.I); this.M = new THREE.Matrix4(); }
   update(px, pz) { let n = 0; const M = this.M, I = this.I, put = (x, y, z, yaw, w, l, a) => { if (n > 179 || a < .03) return; const S = Math.sin(yaw), C = Math.cos(yaw), sx = clamp((heightAt(x + .3, z) - heightAt(x - .3, z)) / .6, -.6, .6), sz = clamp((heightAt(x, z + .3) - heightAt(x, z - .3)) / .6, -.6, .6); M.set(C * w, 0, S * l, x, (C * sx - S * sz) * w, a, (S * sx + C * sz) * l, y + .034, -S * w, 0, C * l, z, 0, 0, 0, 1); I.setMatrixAt(n++, M); };
-    for (const b of BODIES) { const o = b.o; if (!o.visible || b.rag || b.a.sit > .4 || b.a.fall > .1 || Math.abs(o.position.x - px) > 40 || Math.abs(o.position.z - pz) > 40 || !(o.position.y > -99)) continue; const y = o.position.y, yaw = o.rotation.y; put(o.position.x, y, o.position.z, yaw, .42, .46, .42 * (1 - b.a.air)); for (const f of ['lft', 'rft']) { b.b[f].updateWorldMatrix(true, false); const e = b.b[f].matrixWorld.elements, ft = b.g.ft[f[0]], gy = ft ? ft.y : y, h = e[13] - gy - b.pos[f][1] * b.k; if (Math.hypot(e[12] - o.position.x, e[14] - o.position.z) > 1.2) continue; put(e[12] + Math.sin(ft?.yaw ?? yaw) * .055, gy, e[14] + Math.cos(ft?.yaw ?? yaw) * .055, ft?.yaw ?? yaw, .125 + h * .25, .235 + h * .3, .95 * (1 - sstep(.0, .20, h))); } }
+    for (const b of BODIES) { const o = b.o; if (!o.visible || b.rag || b.a.sit > .4 || b.a.fall > .1 || Math.abs(o.position.x - px) > 40 || Math.abs(o.position.z - pz) > 40 || !(o.position.y > -99)) continue; const y = o.position.y, yaw = o.rotation.y; const floor = b.shadowGround ?? y;
+      const fade = b.shadowGround == null ? 1-b.a.air : 1-sstep(.02,1.3,y-floor);
+      put(o.position.x,floor,o.position.z,yaw,.42,.46,.42*fade); for (const f of ['lft', 'rft']) { b.b[f].updateWorldMatrix(true, false); const e = b.b[f].matrixWorld.elements, ft = b.g.ft[f[0]], gy = b.shadowGround ?? (ft ? ft.y : y), h = e[13] - gy - b.pos[f][1] * b.k; if (Math.hypot(e[12] - o.position.x, e[14] - o.position.z) > 1.2) continue; put(e[12] + Math.sin(ft?.yaw ?? yaw) * .055, gy, e[14] + Math.cos(ft?.yaw ?? yaw) * .055, ft?.yaw ?? yaw, .125 + h * .25, .235 + h * .3, .95 * (1 - sstep(.0, .20, h))); } }
     I.count = n; I.visible = n > 0; I.instanceMatrix.needsUpdate = true; }
 }
 export class Body {
@@ -279,27 +281,87 @@ export class Player {
     return true;
   }
   constructor(scene,avatar='m') { this.scene=scene; this.setAvatar(avatar); this.x = 0; this.z = 0; this.y = 0; this.vx = 0; this.vz = 0; this.vy = 0; this.yaw = 0; this.sp = 0; this.stam = 1; this.ground = true; this.step = 0; this.cars = []; }
-  tp(x, z, yaw) { if (this.b.rag) { this.b.getUp(); this.b.up = null; this.b.a.fall = 0; } this.down = 0; this.wake = 0; this.x = x; this.z = z; this.y = groundAt(x, z); this.sp = this.vx = this.vz = this.vy = 0; this.b.g.ft = { l:null, r:null }; this.b.g.on = 0; if (yaw !== undefined) this.yaw = yaw; }
+  tp(x, z, yaw) { if (this.b.rag) { this.b.getUp(); this.b.up = null; this.b.a.fall = 0; } this.down = 0; this.wake = 0; this.x = x; this.z = z; this.y = groundAt(x, z); this.sp = this.vx = this.vz = this.vy = 0; this.resetMotion(); if (yaw !== undefined) this.yaw = yaw; }
+  resetMotion() {
+    this.ground = true;
+    this.jumpHeld = false;
+    this.jumpBuffer = this.grace = this.lean = this.turnRate = this.landing = 0;
+    this.hill = 1;
+    const b = this.b;
+    b.a.walk = b.a.run = b.a.air = 0;
+    b.shadowGround = null;
+    Object.assign(b.g, { ft: {l:null,r:null}, on:0, bank:0, pitch:0, py:0,
+      prevSpeed:0, leadTurn:0, sideLoad:0, flying:false, plantAge:1, phaseDrive:0,
+      contact:false, support:0, weight:0, reach:0, tuck:0, lastX:this.x, lastZ:this.z });
+  }
   /** thrown by a car or a long drop */
   tumble(vx, vy, vz, t = 2.6) { if (this.b.rag) return; this.b.o.position.set(this.x, this.y, this.z); this.b.o.rotation.set(0, this.yaw, 0); this.b.limp({ x: vx, y: vy, z: vz }); this.down = t; }
   update(dt, inp, camYaw, cars, ev) {
-    if (this.b.rag) { const g = this.b.rag; g.step(dt); this.down -= dt; this.x = g.pos.x; this.z = g.pos.z; this.y = groundAt(this.x, this.z, g.pos.y + .5); this.vx = this.vz = this.vy = 0; this.sp = 0; if (this.down <= 0 && (g.rest > .15 || g.t > 7)) { this.yaw = g.yaw; this.b.getUp(); this.down = 0; this.wake = .95; } return; } if (this.wake > 0) { this.wake -= dt; inp = { x: 0, z: 0 }; }
+    if (this.b.rag) { const g = this.b.rag; g.step(dt); this.down -= dt; this.x = g.pos.x; this.z = g.pos.z; this.y = groundAt(this.x, this.z, g.pos.y + .5); this.vx = this.vz = this.vy = 0; this.sp = 0; if (this.down <= 0 && (g.rest > .15 || g.t > 7)) { this.yaw = g.yaw; this.b.getUp(); this.resetMotion(); this.down = 0; this.wake = .95; } return; } if (this.wake > 0) { this.wake -= dt; inp = { x: 0, z: 0 }; }
     if (this.stam <= .02) this.wind = true;
     if (this.stam >= .18) this.wind = false;
-    const mx = inp.x, mz = inp.z, L = Math.hypot(mx, mz), run = inp.run && !this.wind && L > .1; this.stam = clamp(this.stam + dt * (run ? -.065 : .11)); let ty = this.yaw; if (L > .1) ty = camYaw + Math.atan2(-mx, mz); // hills are walked as people walk them (Tobler): slower up, a touch quicker on a gentle fall, slow again on a steep one
-    let grade=0, hill = 1; if (L > .1 && this.ground) { const e = 1.1, h = groundAt(this.x + Math.sin(ty) * e, this.z + Math.cos(ty) * e, this.y + .75), s = clamp((h - this.y) / e, -1.2, 1.5); grade=clamp(s,-.20,.20); hill = clamp(Math.exp(-(run ? 2.2 : 3) * Math.abs(s + .05)) * (run ? 1.116 : 1.16), s > 1 ? .22 : .42, 1.08); } this.hill = lerp(this.hill ?? 1, hill, 1 - Math.exp(-dt * 5)); const top = L < .1 ? 0 : (run ? 6.4 : inp.walk ? 1.4 : 3.0) * Math.min(1, L) * this.hill; 
-    // Brake into a reversal, then push off as the leading foot turns.
-    const turn = angDiff(this.yaw, ty), limit = dt * lerp(12, 8, clamp(this.sp / 6));
-    this.yaw += clamp(turn * (1 - Math.exp(-dt * 14)), -limit, limit);
-    const facing = Math.cos(ty - this.yaw);
-    const pace = this.ground ? top * sstep(-.35, .85, facing) : top;
-    const grip = 1 - .58 * clamp(G.uSnow.value * 1.2);
-    const k = 1 - Math.exp(-dt * (this.ground ? (facing < 0 ? 15 : 9) * grip : .5));
-    this.vx = lerp(this.vx, Math.sin(ty) * pace, k);
-    this.vz = lerp(this.vz, Math.cos(ty) * pace, k);
+    const mx = inp.x, mz = inp.z, L = Math.hypot(mx, mz), moving = L > .1;
+    const effort = !moving || this.wind ? 0 : inp.run ? 1 : (inp.sprint || 0);
+    this.stam = clamp(this.stam + dt * (effort > 0 ? -.065 * effort : .11));
+    const ty = moving ? camYaw + Math.atan2(-mx, mz) : this.yaw;
+    let grade = 0, hill = 1;
+    if (moving && this.ground) {
+      const e = 1.1, h = groundAt(this.x + Math.sin(ty)*e, this.z + Math.cos(ty)*e, this.y + .75);
+      const slope = clamp((h-this.y)/e, -1.2, 1.5);
+      grade = clamp(slope, -.25, .25);
+      hill = clamp(Math.exp(-lerp(3,2.2,effort)*Math.abs(slope+.05))*lerp(1.16,1.116,effort), slope>1 ? .22 : .42, 1.08);
+    }
+    this.hill = lerp(this.hill ?? 1, hill, 1-Math.exp(-dt*5));
+    const top = moving ? lerp(inp.walk ? 1.4 : 3, 6.4, effort) * Math.min(1,L)*this.hill : 0;
+    // Face the exit of the turn before driving off the outside leg.
+    const turn = angDiff(this.yaw,ty);
+    const limit = (this.ground ? lerp(12,8,clamp(this.sp/6)) : 5) * dt;
+    const arc = clamp(turn*(1-Math.exp(-dt*15)), -limit, limit);
+    this.yaw += arc;
+    this.turnRate = lerp(this.turnRate || 0, arc/Math.max(.001,dt), 1-Math.exp(-dt*13));
+    const facing = Math.cos(ty-this.yaw);
+    const grip = 1-.58*clamp(G.uSnow.value*1.2);
+    const pace = this.ground ? top*sstep(-.24,.88,facing) : top;
+    const rate = !moving ? 13 : facing < 0 ? 17 : pace < this.sp ? 11 : 8;
+    const k = 1-Math.exp(-dt*(this.ground ? rate*grip : moving ? 1.4 : .16));
+    const heading = this.ground ? this.yaw + angDiff(this.yaw,ty)*.62 : ty;
+    this.vx = lerp(this.vx,Math.sin(heading)*pace,k);
+    this.vz = lerp(this.vz,Math.cos(heading)*pace,k);
+    if (!moving && this.ground && Math.hypot(this.vx,this.vz)<.08) this.vx = this.vz = 0;
     const oldX = this.x, oldZ = this.z;
     const n = Math.max(1, Math.ceil(Math.hypot(this.vx, this.vz) * dt / .2)); for (let i = 0; i < n; i++) { const ox = this.x, oz = this.z; this.x += this.vx * dt / n; this.z += this.vz * dt / n; this.collide(cars); if (this.y > heightAt(ox, oz) + 1.6 && onDeck(ox, oz, this.y) && !onDeck(this.x, this.z, this.y) && heightAt(this.x, this.z) < this.y - .9) { this.x = ox; this.z = oz; break; } const g = groundAt(this.x, this.z, this.y + .75); const up = this.ground ? .52 : .62; if (g > this.y + up) { this.x = ox; this.z = oz; const gx = groundAt(ox + this.vx * dt / n, oz, this.y + .75), gz = groundAt(ox, oz + this.vz * dt / n, this.y + .75); if (gx <= this.y + up) this.x += this.vx * dt / n; else if (gz <= this.y + up) this.z += this.vz * dt / n; } }
-    const g = groundAt(this.x, this.z, this.y + .75); this.g = g; if (this.ground && this.y - g < .5 && !(inp.jump && this.stam > .05)) { this.y = lerp(this.y, g, 1 - Math.exp(-dt * 20)); this.vy = 0; } else { if (this.ground && inp.jump) { this.vy = 3.7; this.ground = false; this.stam -= .05; ev('jump'); } this.vy -= 9.81 * dt; this.y += this.vy * dt; this.ground = false; if (this.y <= g) { if (this.vy < -9) ev('fall', -this.vy); else if (this.vy < -2) ev('land'); this.y = g; this.vy = 0; this.ground = true; } }
+    const g = this.g = groundAt(this.x,this.z,this.y+.75);
+    // One press per jump. Accept a tap just before landing or leaving a ledge.
+    this.jumpBuffer = (inp.jumpTap || (inp.jump && !this.jumpHeld)) ? .12 : Math.max(0,(this.jumpBuffer || 0)-dt);
+    this.jumpHeld = !!inp.jump;
+    this.grace = this.ground ? .085 : Math.max(0,(this.grace || 0)-dt);
+    this.landing = Math.max(0,(this.landing || 0)-dt);
+    if (this.jumpBuffer > 0 && this.grace > 0 && this.stam > .05) {
+      this.jumpBuffer = this.grace = this.landing = 0;
+      this.vy = 3.7;
+      this.ground = false;
+      this.stam -= .05;
+      ev('jump');
+    }
+    let landed = false;
+    if (this.ground && this.y-g < .5) {
+      this.y = lerp(this.y,g,1-Math.exp(-dt*20));
+      this.vy = 0;
+    } else {
+      this.y += (this.vy - 4.905*dt)*dt;
+      this.vy -= 9.81*dt;
+      this.ground = false;
+      if (this.y <= g && this.vy <= 0) {
+        const impact = -this.vy;
+        this.y = g;
+        this.vy = 0;
+        this.ground = landed = true;
+        this.landing = .32;
+        this.impact = clamp((impact-1)/5);
+        if (impact > 9) { ev('fall',impact); if (this.b.rag) return; }
+        else if (impact > 2) ev('land');
+      }
+    }
     this.x = clamp(this.x, W.x0 + 12, W.x1 - 12); this.z = clamp(this.z, W.z0 + 12, W.z1 - 12); // Locomotion, footfalls and traffic prediction use the displacement after collision.
     if (this.ground && dt > 0) {
       const dx = (this.x - oldX) / dt, dz = (this.z - oldZ) / dt;
@@ -308,11 +370,21 @@ export class Player {
     }
     const previousSpeed=this.sp;
     this.sp = Math.hypot(this.vx, this.vz);
-    // Lean into a climb or the first stride, then recover as the feet settle.
-    const acceleration=clamp((this.sp-previousSpeed)/Math.max(dt,.001),-7,7);
-    this.lean=lerp(this.lean||0,this.ground ? grade*.33+acceleration*.008 : 0,1-Math.exp(-dt*7));
-    this.greeting=!!inp.wave;
-    this.b.o.position.set(this.x, this.y, this.z); this.b.o.rotation.set(0, this.yaw, 0); this.b.pose(dt, { sp: this.sp, air: !this.ground && this.y - g > .15, look: inp.look, talk: inp.talk, wave: inp.wave, lean:this.lean, turn }); if (this.b.g.contact && this.ground && this.sp > .5) ev('step'); this.wade = riverD(this.x, this.z) < 0 || pondD(this.x, this.z) < 0;
+    const acceleration = clamp((this.sp-previousSpeed)/Math.max(dt,.001),-10,10);
+    this.lean = lerp(this.lean || 0,this.ground ? grade*.40 : 0,1-Math.exp(-dt*8));
+    const time = .32-this.landing;
+    const compression = (this.impact || 0)*sstep(0,.075,time)*(1-sstep(.075,.32,time));
+    this.greeting = !!inp.wave;
+    this.b.shadowGround = this.ground ? null : g;
+    this.b.o.position.set(this.x,this.y,this.z);
+    this.b.o.rotation.set(0,this.yaw,0);
+    this.b.pose(dt,{
+      sp:this.sp, air:!this.ground, look:inp.look, talk:inp.talk, wave:inp.wave, lean:this.lean, turn,
+      motion:{vx:this.vx,vz:this.vz,vy:this.vy,acceleration,landed,compression,
+        airborne:!this.ground,clearance:Math.max(0,this.y-g),rate:this.turnRate,braking:!moving || facing<0}
+    });
+    this.wade = riverD(this.x,this.z)<0 || pondD(this.x,this.z)<0;
+    if (this.b.g.contact && this.ground && !landed && this.sp>.4) ev('step');
   }
   collide(cars) { const R = .34; for (const b of W.cellOf(W.bg, this.x, this.z)) { if (this.y > (b.top || b.y + (b.h || 6)) - .4) continue; const q = polyPush(b.p, this.x, this.z, R); if (q) { this.x += q[0] * q[2]; this.z += q[1] * q[2]; } } W.near(W.solids, this.x, this.z, o => { if (o.off || (o.y0 !== undefined ? this.y < o.y0 || this.y > o.y1 : o.h && this.y > heightAt(o.x, o.z) + o.h + 1)) return; const dx = this.x - o.x, dz = this.z - o.z, d = Math.hypot(dx, dz), m = o.r + R; if (d < m && o.soft && o.soft < 20 && W.props && Math.hypot(this.vx, this.vz) > 4.2) { W.props.knock(o, this.vx * .7, this.vz * .7); return; } if (d < m && d > 0) { this.x += dx / d * (m - d); this.z += dz / d * (m - d); } }); for (const v of cars) separateCar(this, v, R); }
 }

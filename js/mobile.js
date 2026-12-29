@@ -56,6 +56,7 @@ export function touchControls(g) {
     }
     held.clear();
     state.gas=state.brake=state.jump=0;
+    g.jumpTap=0;
   };
   const move=e=>{
     if(e.pointerId!==steer) return;
@@ -87,6 +88,7 @@ export function touchControls(g) {
       b.setPointerCapture(e.pointerId);
       held.set(b,{id:e.pointerId,key});
       b.classList.add('held');
+      if(key==='jump' && g.mode==='foot' && !g.free) g.jumpTap=performance.now()+120;
       state[key]=1;
     });
     for(const name of ends) b.addEventListener(name,e=>{
