@@ -23,7 +23,7 @@ export const G = {
   uCarP: { value: Array.from({length:4},()=>new THREE.Vector4(0,0,0,0)) },
   uCarD: { value: Array.from({length:4},()=>new V3()) },
   uCarRange: { value: Array.from({length:4},()=>new V3(46,46,46)) },
-  uGi: { value: null }, uGiO: { value: new THREE.Vector4() }, uFrm: { value: 0 }, uLB: { value: 0 }, uTime: { value: 0 }, uSnow: { value: 0 }, uWet: { value: 0 }, uRain: { value: 0 }, uNight: { value: 0 },
+  uReflectPass: { value: 0 }, uGi: { value: null }, uGiO: { value: new THREE.Vector4() }, uFrm: { value: 0 }, uLB: { value: 0 }, uTime: { value: 0 }, uSnow: { value: 0 }, uWet: { value: 0 }, uRain: { value: 0 }, uNight: { value: 0 },
   uSunDir: { value: new V3(0, 1, 0) }, uSunCol: { value: new THREE.Color(1, 1, 1) },
   uFogA: { value: new THREE.Color(.6, .7, .8) }, uFogB: { value: new THREE.Color(1, .8, .6) }, uFogD: { value: new THREE.Vector4(.00022, .0016, 0, 1) },
   uSeason: { value: new THREE.Vector4(0, 1, 0, 0) }, // spring, summer, autumn, winter weights
@@ -42,7 +42,15 @@ vec3 aerial(vec3 c, vec3 wp){
   vec3 v=wp-cameraPosition; float L=length(v); vec3 d=v/max(L,1e-3);
   float k=uFogD.y; float hy=d.y*L*k; float h0=exp(-max(cameraPosition.y-uFogD.z,-40.)*k);
   float od=uFogD.x*L*h0*(abs(hy)>1e-3?(1.-exp(-hy))/hy:1.);
-  vec3 T=exp(-od*vec3(.72,1.,1.42));
+  // Second low layer over the valley. Integrate density along the ray so a
+  // hillside remains distinct from a nearby street at the same elevation.
+  float air=smoothstep(.000085,.0015,uFogD.x);
+  float base=clamp((cameraPosition.y-uFogD.z)*.010,-.8,7.);
+  float endHeight=clamp((wp.y-uFogD.z)*.010,-.8,7.);
+  float rise=endHeight-base;
+  float column=abs(rise)<.003 ? exp(-base) : (exp(-base)-exp(-endHeight))/rise;
+  float bank=(.000026+.000075*air)*L*column*smoothstep(45.,440.,L);
+  vec3 T=exp(-od*vec3(.72,1.,1.42)-bank*vec3(.83,1.,1.14));
   float mu=max(dot(d,uSunDir),0.);
   vec3 S=mix(uFogA,uFogB,pow(mu,6.)*.75+pow(mu,40.)*.25);
   return c*T+S*(1.-T);
@@ -189,6 +197,23 @@ export function std(p = {}, o = {}) {
     if (o.lit !== false) s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n{ vec3 wn=wNorm(normal); vec4 sk=skyAt(vWP,wn); float ov=mix(mix(.07,.16,uNight),1.,sk.x); reflectedLight.indirectDiffuse*=ov*mix(mix(vec3(1.),mix(vec3(.62,.58,.54),vec3(1.32,1.05,.80),sat(wn.y)),uClr),vec3(1.),uNight); { float il0=dot(reflectedLight.indirectDiffuse/max(material.diffuseColor,vec3(.02)),vec3(.32,.52,.16)); float cb=.66*uClr*(1.-uNight)*(1.-uTwi); reflectedLight.indirectDiffuse=mix(reflectedLight.indirectDiffuse,material.diffuseColor*il0*vec3(1.01,1.,1.03),cb); float sl=dot(reflectedLight.indirectSpecular,vec3(.3,.55,.15)); reflectedLight.indirectSpecular=mix(reflectedLight.indirectSpecular,vec3(sl)*vec3(.99,1.,1.04),cb*.85*smoothstep(.25,.6,material.roughness)); } { float il=dot(reflectedLight.indirectDiffuse/max(material.diffuseColor,vec3(.02)),vec3(.35,.5,.15)); reflectedLight.indirectDiffuse=mix(reflectedLight.indirectDiffuse,material.diffuseColor*il*vec3(.94,.98,1.34),uTwi*.86); } reflectedLight.indirectSpecular*=mix(.30,1.,sk.x); reflectedLight.indirectDiffuse+=BRDF_Lambert(material.diffuseColor)*(bounce(vWP,wn,sk.y)+wallBounce(vWP,wn,sk.x)); { float gk; vec3 gi_=giAt(vWP,wn,sk.y,gk); gi_=mix(gi_,vec3(dot(gi_,vec3(.3,.55,.15)))*vec3(1.),.06)*(1.+.42*uSnow); gk*=1.-smoothstep(.0,.35,uNight); if(gk>0.){ reflectedLight.indirectDiffuse=mix(reflectedLight.indirectDiffuse,material.diffuseColor*gi_*GI_GAIN,gk); float glm_=dot(gi_,vec3(.3,.55,.15)); float g0_=max(texture(uGi,vec3((vWP.xz-uGiO.xy)*uGiO.z,15.5/24.)).x,1e-3); reflectedLight.indirectSpecular*=mix(1.,clamp(glm_/g0_*1.5+.12,.10,1.15),gk*smoothstep(.12,.5,material.roughness)); } } reflectedLight.indirectDiffuse*=1.+1.5*uTwi; if(uNight>.02) reflectedLight.indirectDiffuse+=BRDF_Lambert(material.diffuseColor)*(townLight(vWP,wn)*2.3*min(1.,uNight*2.4)+ownLight(vWP,wn)*uNight);' + (key === 'terrain' ? '' : ' if(uNight>.02&&uWet>.05&&wn.y>.8&&sk.x>.12){ vec4 wq=texture2D(uNoise,vWP.xz*.73); reflectedLight.indirectSpecular+=wetGlow(vWP,normalize(wn+vec3(wq.r-.5,0.,wq.g-.5)*.09),wq.g,smoothstep(.7,.2,material.roughness))*uNight*uWet*mix(.5,1.3,wq.a); }') + ' }');
     if (o.post) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', o.post + '\n#include <opaque_fragment>');
     o.patch && o.patch(s);
+    if (o.reflectivity) {
+      // Only main-view opaque HDR fragments use spare alpha for the reflection
+      // mask. The mirror camera still requires coverage, and TAA stores depth.
+      s.fragmentShader='uniform float uReflectPass;\n'+s.fragmentShader;
+      s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>
+        if(uReflectPass>.5) gl_FragColor.a=1.+clamp(${o.reflectivity},0.,1.);
+      `);
+      // Account for the subpixel variance of perturbed shading normals.
+      s.fragmentShader=s.fragmentShader.replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+        vec3 dnX=dFdx(normal),dnY=dFdy(normal);
+        float slopeVar=min(.055,.105*(dot(dnX,dnX)+dot(dnY,dnY)));
+        material.roughness=min(1.,sqrt(material.roughness*material.roughness+slopeVar));
+        #ifdef USE_CLEARCOAT
+          material.clearcoatRoughness=min(1.,sqrt(material.clearcoatRoughness*material.clearcoatRoughness+slopeVar));
+        #endif
+      `);
+    }
   };
   m.customProgramCacheKey = () => key;
   return m;

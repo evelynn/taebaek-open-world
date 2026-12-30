@@ -56,7 +56,22 @@ void body(inout vec3 c,inout float ro,inout float me,inout float cc,inout vec3 e
      float ts=(zs-p.z)/d.z; if(ts>0.&&ts<t){ vec3 s=p+d*ts; float cx=bus?.78:Wd*.40; float sx=abs(abs(s.x)-cx),b0=bus?1.02:bl+.16; float w=bus?.36:.165; float bk=length(max(vec2(sx-w,abs(s.y-b0+.10)-.24),0.))-.06,hr=length(max(vec2((bus?abs(sx-.20):sx)-.07,abs(s.y-(b0+.31))-.03),0.))-.045; float se=1.-min(smoothstep(0.,.02,bk),smoothstep(0.,.02,hr)); ic=mix(ic,cloth*(.7+.6*smoothstep(in_,tp,s.y)),se); if(se>.5) t=ts; } }
    if(occ>.5){ float zs=bus?4.55:uSt.x+.17; float ts=(zs-p.z)/d.z; vec3 s=p+d*ts; float cx=bus?.72:Wd*.40,b0=bus?1.42:bl+.20; if(ts>0.&&ts<t+.2){ float hd=length((s.xy-vec2(cx,b0+.27))/vec2(.082,.118))-1.; float sh=length(max(vec2(abs(s.x-cx)-.13,s.y-b0),0.))-.08; vec3 hc=mix(vec3(.30,.19,.14),vec3(.018,.015,.013),step(d.z<0.?.35:-.75,(s.y-b0-.27)/.118)); vec3 sc=.5*vec3(h11(id*91.),h11(id*37.+.3),h11(id*17.+.7))*vec3(.25)+.02; ic=mix(ic,sc,1.-smoothstep(0.,.02,sh)); ic=mix(ic,hc,1.-smoothstep(0.,.15,hd)); } }
    { float dz=bus?4.9:uIn.w,dy=bus?1.10:bl+.07; float td=(dy-p.y)/d.y; vec3 s=p+d*td; if(td>0.&&td<t+.5&&s.z>dz-.42&&s.z<za+.2) ic=vec3(.030,.030,.032); float tw=(dz-.36-p.z)/d.z; vec3 w2=p+d*tw; float wr=length(vec2(w2.x-(bus?.72:Wd*.40),(w2.y-dy-.02)*1.12)); if(tw>0.&&tw<t+.1) ic=mix(ic,vec3(.012),1.-smoothstep(.012,.020,abs(wr-(bus?.22:.175)))); }
-   c=ic*(abs(n.x)<.5&&p.z>0.?.66:.40)*mix(1.,.45,uNight); if(bus) em+=ic*uNight*lamp*.55; bGL=1.; ro=.035; me=0.; cc=0.; return; }
+   c=ic*(abs(n.x)<.5&&p.z>0.?.66:.40)*mix(1.,.45,uNight); if(bus) em+=ic*uNight*lamp*.55; bGL=1.; ro=.035; me=0.; cc=0.;
+   // Rain beads cling to the glass in vehicle space, with a less reflective
+   // band where the side seals collect road dust.
+   vec2 pane=vec2(abs(n.x)>.62?p.z:p.x,p.y);
+   float seal=1.-smoothstep(.0,.105,abs(p.y-bl));
+   ro+=.084*seal;
+   if (uRain>.03 && a<.035) {
+     vec2 grid=pane*vec2(62.,39.);
+     vec2 rand=h22(floor(grid)+id);
+     vec2 offset=fract(grid)-.5-(rand-.5)*.51;
+     float bead=(1.-smoothstep(.07,.21,length(offset)))*smoothstep(.38,.79,rand.x);
+     float drop=bead*uRain*(1.-smoothstep(.002,.022,a));
+     ro+=.11*drop;
+     c+=vec3(.12,.15,.17)*drop;
+   }
+   return; }
  else if(P<2.5){ c=vec3(.020,.020,.021); ro=.50; me=0.; cc=.12; }
  else if(P<3.5){ c=vec3(.66,.67,.68); ro=.13; me=1.; cc=0.; }
  else if(P<5.5){ c=vec3(.78,.80,.83); ro=.15; me=0.; em+=vec3(1.,.97,.92)*(.50+lamp*2.4); }
@@ -71,6 +86,17 @@ void body(inout vec3 c,inout float ro,inout float me,inout float cc,inout vec3 e
  else if(P<16.5){ c=vec3(.56,.57,.58); ro=uKind>1.5&&uKind<2.5&&n.y>.7?.55:.16; me=1.; cc=0.; }
  else if(P<17.5){ c=vec3(.62,.62,.60); ro=.10; me=0.; }
  else { float hw=sgn>0.?.94:.62; float k=floor(id*7.99); vec2 u=clamp(vec2(p.x*sgn/hw*.5+.5,(p.y-(sgn>0.?2.90:2.88))/.16+.5),.01,.99); vec3 t=texture2D(uDest,vec2(u.x,1.-(k+1.-u.y)/8.)).rgb; c=vec3(.004); ro=.3; me=0.; em+=t*t*(1.5+uNight*.8); }
+ if(P<.5) {
+   vec2 panel=abs(n.y)>.55?p.xz:vec2(abs(n.x)>.55?p.z:p.x,p.y);
+   vec4 fleck=texture2D(uNoise,panel*3.6+id);
+   float detail=1.-smoothstep(.004,.042,a);
+   float gloss=clamp(.72+.27*id+.17*(fleck.b-.5),.55,1.);
+   cc*=gloss;
+   ro=clamp(ro-.085*uWet+.06*(fleck.g-.5)*detail,.17,.51);
+   float grazing=pow(1.-clamp(abs(dot(normalize(vCO-p),n)),0.,1.),3.);
+   c*=1.-.14*grazing;
+   c*=1.+.085*(fleck.r-.5)*detail;
+ }
  float dirt=texture2D(uNoise,p.zy*.55+id*7.).r; float dl=smoothstep(uKind>1.5?.95:.70,.20,p.y)*(.30+uWet*.4+uSnow*.5)*dirt; c=mix(c,vec3(.16,.14,.12),dl*.55); ro=mix(ro,.8,dl*.5); cc*=1.-dl*.7;
 }`;
 export const TYPES = {
@@ -105,8 +131,8 @@ export class Fleet { // draws every vehicle in the game with a handful of instan
   constructor(scene) {
     this.scene = scene; const C = W.cars, U0 = { uPlate: { value: plates() }, uDest: { value: signs() } }; this.K = {}; const cap = 130; this.lk = 1;
     for (const [k, T] of Object.entries(TYPES)) { const M = C[k]; Object.assign(T, { L: M.L, W: M.W, belt: M.belt, wr: M.wr, wbz: M.wb, wb: M.wb[0] - M.wb[1], tr: M.tr, w: M.w }); const V4 = THREE.Vector4, U = { uD: { value: new V4(M.L, M.W, M.belt, 0) }, uIn: { value: new V4(...T.inn) }, uSt: { value: new V4(...T.st, 0) }, uPy: { value: new THREE.Vector2(...T.py) }, uKind: { value: T.kind }, ...U0, ...MIR };
-      const mat = std({ color: 0xffffff, roughness: .4, metalness: .3, clearcoat: 1, clearcoatRoughness: .045 }, { key: 'carbody', physical: true, snow: false, uniforms: U, vhead: 'attribute vec4 aC; attribute float aPt,aAo; flat varying vec3 vCO; flat varying vec4 vC; varying vec3 vO,vON; flat varying float vPt; varying float vAo;', vert: 'vCO=vec3(0.,1.5,9.);\n#ifdef USE_INSTANCING\n vCO=transpose(mat3(instanceMatrix))*(cameraPosition-instanceMatrix[3].xyz);\n#endif\n vC=aC; vO=position; vON=normal; vPt=aPt; vAo=aAo;', head: MIRROR + BODY, color: `{ float cc_=1.; body(diffuseColor.rgb,roughnessFactor,metalnessFactor,cc_,totalEmissiveRadiance); gCC=cc_; gGL=bGL; vec3 wn_=wNorm(normal); if(uSnow>.01&&vPt!=1.&&vPt!=13.) addSnow(diffuseColor.rgb,roughnessFactor,wn_,vO*2.,uSnow*.7*smoothstep(.35,.7,vAo)); }`, patch: s => { s.fragmentShader = s.fragmentShader.replace('void main() {', 'float gCC=1.;float gGL=0.;\nvoid main() {').replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
-{ vec3 rw=wNorm(reflect(-geometryViewDir,geometryNormal)); float az=atan(rw.z,rw.x)*2.6; vec2 cl=floor(vWP.xz/9.); float k=az+h21(cl)*9.; float i0=floor(k*2.),kf=smoothstep(.25,.75,fract(k*2.)); float s0=mix(.10,.42,h11(i0*7.3+cl.x))*step(.25,h11(i0*3.1+cl.y)),s1=mix(.10,.42,h11((i0+1.)*7.3+cl.x))*step(.25,h11((i0+1.)*3.1+cl.y)),sk=mix(s0,s1,kf); float m=smoothstep(sk-.16,sk+.16,rw.y)*smoothstep(-.30,.02,rw.y+.10); m=mix(m,1.,step(.55,rw.y)); float q=mix(.16,1.,m); radiance*=mix(vec3(q),vec3(1.),smoothstep(.2,.6,roughnessFactor)); clearcoatRadiance*=q; vec4 mr=mirror(vWP,rw,roughnessFactor),mc=mirror(vWP,rw,.02); radiance=mix(radiance,mr.rgb,mr.a); clearcoatRadiance=mix(clearcoatRadiance,mc.rgb,mc.a); } { float ao_=mix(.06,1.,vAo); radiance*=ao_; clearcoatRadiance*=mix(.2,1.,vAo); }`).replace('#include <aomap_fragment>', '#include <aomap_fragment>\n reflectedLight.indirectDiffuse*=mix(.12,1.,sat(vAo*1.2));').replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat*=gCC; material.specularF90=mix(1.,.62,gGL); material.specularColor=mix(material.specularColor,vec3(.085),gGL);'); } });
+      const mat = std({ color: 0xffffff, roughness: .4, metalness: .3, clearcoat: 1, clearcoatRoughness: .045 }, { key: 'carbody', reflectivity: 'max(gGL,.70*gCC)*(1.-smoothstep(.22,.56,material.roughness))*vAo', physical: true, snow: false, uniforms: U, vhead: 'attribute vec4 aC; attribute float aPt,aAo; flat varying vec3 vCO; flat varying vec4 vC; varying vec3 vO,vON; flat varying float vPt; varying float vAo;', vert: 'vCO=vec3(0.,1.5,9.);\n#ifdef USE_INSTANCING\n vCO=transpose(mat3(instanceMatrix))*(cameraPosition-instanceMatrix[3].xyz);\n#endif\n vC=aC; vO=position; vON=normal; vPt=aPt; vAo=aAo;', head: MIRROR + BODY, color: `{ float cc_=1.; body(diffuseColor.rgb,roughnessFactor,metalnessFactor,cc_,totalEmissiveRadiance); gCC=cc_; gGL=bGL; vec3 wn_=wNorm(normal); if(uSnow>.01&&vPt!=1.&&vPt!=13.) addSnow(diffuseColor.rgb,roughnessFactor,wn_,vO*2.,uSnow*.7*smoothstep(.35,.7,vAo)); }`, patch: s => { s.fragmentShader = s.fragmentShader.replace('void main() {', 'float gCC=1.;float gGL=0.;\nvoid main() {').replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+{ vec3 rw=wNorm(reflect(-geometryViewDir,geometryNormal)); float az=atan(rw.z,rw.x)*2.6; vec2 cl=floor(vWP.xz/9.); float k=az+h21(cl)*9.; float i0=floor(k*2.),kf=smoothstep(.25,.75,fract(k*2.)); float s0=mix(.10,.42,h11(i0*7.3+cl.x))*step(.25,h11(i0*3.1+cl.y)),s1=mix(.10,.42,h11((i0+1.)*7.3+cl.x))*step(.25,h11((i0+1.)*3.1+cl.y)),sk=mix(s0,s1,kf); float m=smoothstep(sk-.16,sk+.16,rw.y)*smoothstep(-.30,.02,rw.y+.10); m=mix(m,1.,step(.55,rw.y)); float q=mix(.16,1.,m); radiance*=mix(vec3(q),vec3(1.),smoothstep(.2,.6,roughnessFactor)); clearcoatRadiance*=q; vec4 mr=mirror(vWP,rw,roughnessFactor),mc=mirror(vWP,rw,.02); radiance=mix(radiance,mr.rgb,mr.a); clearcoatRadiance=mix(clearcoatRadiance,mc.rgb,mc.a); } { float ao_=mix(.06,1.,vAo); radiance*=ao_; clearcoatRadiance*=mix(.2,1.,vAo); }`).replace('#include <aomap_fragment>', '#include <aomap_fragment>\n reflectedLight.indirectDiffuse*=mix(.12,1.,sat(vAo*1.2));').replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat*=gCC; material.clearcoatRoughness+=.11*(1.-gCC); material.specularF90=mix(1.,.62,gGL); material.specularColor=mix(material.specularColor,vec3(.085),gGL);'); } });
       const base = M.lod.map(decodeModel); /* two lighter bodies over the vertices of the third (data/carlod.json) */ for (const ix of W.carlod && W.carlod[k] || []) base.push(share(base[2], new THREE.BufferAttribute(dec(ix, Uint16Array), 1))); const lod = base.map(g => { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aC', a); const I = new THREE.InstancedMesh(g, mat, cap); I.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); I.instanceMatrix.setUsage(THREE.DynamicDrawUsage); I.frustumCulled = false; I.castShadow = I.receiveShadow = true; I.count = 0; I.visible = false; scene.add(I); return I; });
       const sh = [2, Math.min(3, base.length - 1)].map(l => { const I = new THREE.InstancedMesh(share(base[l], base[l].index), mat, 60); I.instanceMatrix.setUsage(THREE.DynamicDrawUsage); I.frustumCulled = false; I.castShadow = true; I.visible = false; I.count = 0; scene.add(I); SHADE.set.push(I); return I; }); for (const I of lod) I.castShadow = false; this.K[k] = { T, lod, sh, extra: this.extra(k, T, cap), c: lod.map(() => 0) }; }
     const wm = std({ color: 0xffffff }, { key: 'carwheel', snow: false, vhead: 'attribute float aPt,aAo; varying vec3 vO; flat varying float vPt; varying float vAo;', vert: 'vO=position; vPt=aPt; vAo=aAo;', head: 'varying vec3 vO; flat varying float vPt; varying float vAo;', color: WCOL, patch: s => { s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>' + AOFIX).replace('#include <aomap_fragment>', AOD); } });

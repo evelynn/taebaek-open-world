@@ -6,7 +6,24 @@ import { heightAt } from './world.js';
 export const MIR = { uMir: { value: null }, uMirP: { value: new THREE.Vector4(0, -900, 0, 0) } };
 /** GLSL: rgb what is seen along R from P, a how much of it is town rather than sky (0 where the cube has nothing to say) */
 export const MIRROR = `uniform samplerCube uMir; uniform vec4 uMirP;
-vec4 mirror(vec3 P,vec3 R,float rough){ if(uMirP.w<.01) return vec4(0.); vec3 o=P-uMirP.xyz; float l=length(o),k=uMirP.w*smoothstep(52.,30.,l); if(k<.01) return vec4(0.); vec3 d=R*13.+o*min(1.,7./max(l,.01)); vec4 s=textureLod(uMir,d,rough*7.5); return vec4(min(s.rgb/max(s.a,.02),vec3(mix(5.,2.4,uNight))),sat(s.a)*k); }`;
+vec4 mirror(vec3 P,vec3 R,float rough) {
+  if(uMirP.w<.01) return vec4(0.);
+  vec3 o=P-uMirP.xyz;
+  float l=length(o),k=uMirP.w*(1.-smoothstep(30.,52.,l));
+  if(k<.01) return vec4(0.);
+  // Approximate the block around the moving probe by a box, with its floor
+  // just below street level. Fade into the far field at its boundary.
+  vec3 hi=vec3(13.,16.,13.),lo=vec3(-13.,-3.2,-13.);
+  vec3 side=mix(vec3(-1.),vec3(1.),step(vec3(0.),R));
+  vec3 farT=(mix(lo,hi,step(vec3(0.),R))-o)*side/max(abs(R),vec3(.0001));
+  float exitDist=min(farT.x,min(farT.y,farT.z));
+  vec3 ratio=max(o/hi,o/lo);
+  float inside=1.-smoothstep(.48,.97,max(ratio.x,max(ratio.y,ratio.z)));
+  vec3 approx=normalize(R*13.+o*min(1.,7./max(l,.01)));
+  vec3 d=mix(approx,normalize(o+R*max(exitDist,.01)+vec3(1.e-5)),inside);
+  vec4 s=textureLod(uMir,d,rough*(6.0+1.5*(1.-rough)));
+  return vec4(min(s.rgb/max(s.a,.02),vec3(mix(5.,2.4,uNight))),sat(s.a)*k);
+}`;
 /** options for std() materials that lie in the rain: once wet they show the street upside down, blurred by their grain */
 export const WET = head => ({ uniforms: MIR, head: head + '\n' + MIRROR, patch: s => { s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n if(uWet>.05&&material.roughness<.55){ vec4 mr=mirror(vWP,wNorm(reflect(-geometryViewDir,geometryNormal)),material.roughness); radiance=mix(radiance,mr.rgb,mr.a*smoothstep(.55,.35,material.roughness)); }'); } });
 const NONE = new THREE.CubeTexture([0, 0, 0, 0, 0, 0].map(() => { const c = document.createElement('canvas'); c.width = c.height = 1; return c; })); NONE.needsUpdate = true; MIR.uMir.value = NONE;

@@ -107,6 +107,16 @@ if(st>22.5){ float s=step(.5,fract(p.x/.62)); dc=mix(base,vec3(.60,.58,.53),s*st
   float spl=smoothstep(1.05,.0,p.y+(nB.r-.5)*.9)*step(0.,p.y); dc=mix(dc,dc*vec3(.58,.54,.47),spl*(.40+.45*age)); dc=mix(dc,${glc('#5a6340')}*.8,smoothstep(.62,.80,nB.r+spl*.18)*spl*.55*(1.-uSeason.w)*step(st,4.5));
   if(st<1.5&&!bk&&p.y>0.){ float pl=smoothstep(.700,.715,texture2D(uNoise,p*.17+so).a*.7+dt.b*.22+age*.08); dc=mix(dc,vec3(.33,.32,.30)*(.6+.8*dt.b),pl*.85); }
   float top=g0+(fl-1.)*fh; dc*=1.-.28*smoothstep(.45,.0,abs(p.y-top+.05))*nC.r;
+  // Rain-darkened pores and narrow mineral trails on the older blocks.
+  // Runoff is anchored in facade metres, not in screen space.
+  float porous=bk?.93:clamp(.38+.45*age+.23*pores,.2,1.);
+  float channel=smoothstep(.39,.72,run+.11*nC.g);
+  float capillary=1.-smoothstep(.05,.85+.36*nB.g,p.y);
+  float damp=uWet*clamp(.14+.66*channel+.22*up+.52*capillary,0.,1.);
+  dc*=1.-damp*(.08+.31*porous);
+  ro=mix(ro,.21+.24*porous,damp*.72);
+  float efflorescence=capillary*age*porous*(1.-uWet)*smoothstep(.57,.78,nB.g*.55+run*.45);
+  dc=mix(dc,vec3(.47,.46,.41),efflorescence*.24*md);
   if(!body){ return; }
   float lat=.5+.5*uNight; float ck_=st>3.5&&st<4.5&&h11(id*7.9)<.6?h11(floor(ci*.25)+f*7.1+seed*97.):h11(id*11.3); /* ceiling lamps in Korean homes are mostly cool white, bedside and older ones warm; a television flickers blue */ vec3 warm=ck_<.34?vec3(.92,.96,1.):ck_<.60?vec3(1.,.93,.80):ck_<.78?vec3(1.,.80,.56):ck_<.92?vec3(1.,.66,.36):vec3(.42,.58,1.)*(.62+.38*sin(uTime*2.3+id)*sin(uTime*5.1+id*3.)); float lv_=exp2((h11(id*17.31+3.7)-.76)*(st>3.5&&st<4.5?3.6:4.6))*(ck_>.92?.4:1.);
   float on=step(1.-lp,h11(id*2.31+.17))*smoothstep(.12+.5*h11(id*9.),.45+.5*h11(id*9.),uNight*1.3);
@@ -122,7 +132,13 @@ if(st>22.5){ float s=step(.5,fract(p.x/.62)); dc=mix(base,vec3(.60,.58,.53),s*st
     vec2 hq=vec2(abs(x-dx)-.34,fy-1.08); float hd=isD?aa(.013-abs(hq.x),w)*aa(.34-abs(hq.y),w):0.;
     gReal=RL_; vec3 rm=shopCol(vec2(xu,fy),D,wd,3.2,us,rm_,md,open); float vk=h11(us*4.1); float vin=step(.80,vk)*max(aa(.010-abs(fy-1.24),w),aa(.005-abs(fy-1.20),w)); float fz=step(vk,.12)*aa(.17-abs(fy-1.05),w); vec3 kc=kh<.34?fcol:h11(us*8.)<.5?mix(vec3(.17,.16,.155),vec3(.34,.33,.31),dt.b)*(1.-.4*smoothstep(.006+pw,.0,abs(fract(xu/.6)-.5)*.6)):fcol*.85;
     rm=pow(rm*1.05,vec3(1.22)); vec3 gl=rm*mix(.12,.05,uNight)*(.6+.4*smoothstep(2.8,.4,fy)); gl=mix(gl,vec3(.42),max(vin*.8,fz*.55)*md); vec3 c=mix(gl,fcol*(.80+.3*nB.r),fm); c=mix(c,kc,kk*(1.-.0*fm)); c=mix(c,vec3(.55,.56,.57),hd); float gz=(1.-fm)*(1.-kk)*(1.-hd); c=mix(c,vec3(.45,.40,.12),isD?aa(-bx(vec2(x-dx,fy),vec2(.22,1.32),vec2(.055,.035)),w)*md:0.);
-    dc=mix(dc,c,in_); nw=normalize(mix(nw,N+(T*(sin(q.x*1.3+seed*50.+ci)*.010+(h11(ci+seed*9.)-.5)*.03)+vec3(0.,sin(q.y*1.1+ci)*.008,0.))*gz,in_)); ro=mix(ro,mix(.42,.05,gz),in_); gSpec=in_*gz*.065*(1.-.7*uNight); me=mix(me,.35*(1.-gz)*step(kk,.5),in_); em+=in_*gz*rm*(1.-.5*max(vin,fz))*mix(.15,open>.5?.52:0.,uNight);
+    dc=mix(dc,c,in_); nw=normalize(mix(nw,N+(T*(sin(q.x*1.3+seed*50.+ci)*.010+(h11(ci+seed*9.)-.5)*.03)+vec3(0.,sin(q.y*1.1+ci)*.008,0.))*gz,in_)); ro=mix(ro,mix(.42,.05,gz),in_); gSpec=in_*gz*.065*(1.-.7*uNight);
+    float smudge=md*in_*gz*(1.-smoothstep(.025,.28,min(md2,abs(fy-.14))));
+    float residue=smudge*(.3+.7*nB.b);
+    ro+=residue*.12;
+    dc+=vec3(.014,.016,.015)*residue;
+    gSpec*=1.-residue*.52;
+     me=mix(me,.35*(1.-gz)*step(kk,.5),in_); em+=in_*gz*rm*(1.-.5*max(vin,fz))*mix(.15,open>.5?.52:0.,uNight);
     return; }
   if(st>4.5&&st<5.5&&fr>.5&&abs(ci-floor(n*.5))<.5){ float g=bx(vec2(x,fy),vec2(0.,1.9),vec2(min(1.8,b*.42),1.9)); float in_=aa(-g,pw); float r=fract(fy/.16); dc=mix(dc,vec3(.40,.42,.44)*(.7+.4*r*md),in_); if(g>-.0) return; return; }
   // side walls of slabs stay almost blank; some bays are blank
@@ -146,7 +162,11 @@ if(st>22.5){ float s=step(.5,fract(p.x/.62)); dc=mix(base,vec3(.60,.58,.53),s*st
     gc*=mix(1.,(.79+.21*jamb)*(.85+.22*skyBand),md*(1.-uNight));
     gc+=vec3(.009,.016,.023)*skyBand*jamb*(1.-uNight)*md;
     vec3 wc=mix(gc*mix(.45,1.,smoothstep(.0,.05,-(fw+g2))),fc2,fm); vec3 rev=dc*mix(.42,.75,step(q2.y,s0)); vec3 cl=mix(rev,wc,glz); 
-    float gm=in_*glz*(1.-fm); vec3 avg=mix(vec3(.10,.115,.13),fcol,.18); cl=mix(avg,cl,fd); dc=mix(dc,cl,in_); ro=mix(ro,mix(ro,mix(.13,.38,fm),glz),in_); me*=1.-in_; gSpec=gm*(.055+.05*flm)*(1.-.6*uNight); { float pnl=step(0.,q2.x); vec2 wv=vec2(sin(q2.x*2.3+id*41.+q2.y*.7),sin(q2.y*1.7+id*23.+q2.x*.9)); nw=normalize(mix(nw,N+T*((h11(id+pnl*3.1)-.5)*.022+wv.x*.007)+vec3(0.,(h11(id*2.+pnl*5.7)-.5)*.018+wv.y*.006,0.),step(.5,gm))); } { float up_=sat((q2.y-s0)/max(s1-s0,.1)); float sd_=h11(id*23.1); float fall=mix(1.,.12+.88*smoothstep(-1.1,.9,q2.x/hw*(sd_>.75?1.:-1.)),step(.5,sd_)*.8)*mix(mix(.72,1.12,up_),mix(.50,1.,up_)*(1.-.35*smoothstep(.2,1.,abs(q2.x)/hw)),cw); em+=gm*on*warm*lv_*(mix(rm,cc*cc*1.35,cw)*.95+.02)*mix(1.15,.72,cw)*fall*step(.01,uNight)*fd+in_*(1.-fd)*on*warm*lv_*mix(.30,.16,cw); }
+    float gm=in_*glz*(1.-fm); vec3 avg=mix(vec3(.10,.115,.13),fcol,.18); cl=mix(avg,cl,fd); dc=mix(dc,cl,in_); ro=mix(ro,mix(ro,mix(.13,.38,fm),glz),in_); me*=1.-in_; gSpec=gm*(.055+.05*flm)*(1.-.6*uNight);
+    float rimDust=gm*md*(1.-smoothstep(0.,.20,min(hw-abs(q2.x),q2.y-s0)));
+    ro+=rimDust*(.034+.082*nB.a);
+    gSpec*=1.-rimDust*.34;
+     { float pnl=step(0.,q2.x); vec2 wv=vec2(sin(q2.x*2.3+id*41.+q2.y*.7),sin(q2.y*1.7+id*23.+q2.x*.9)); nw=normalize(mix(nw,N+T*((h11(id+pnl*3.1)-.5)*.022+wv.x*.007)+vec3(0.,(h11(id*2.+pnl*5.7)-.5)*.018+wv.y*.006,0.),step(.5,gm))); } { float up_=sat((q2.y-s0)/max(s1-s0,.1)); float sd_=h11(id*23.1); float fall=mix(1.,.12+.88*smoothstep(-1.1,.9,q2.x/hw*(sd_>.75?1.:-1.)),step(.5,sd_)*.8)*mix(mix(.72,1.12,up_),mix(.50,1.,up_)*(1.-.35*smoothstep(.2,1.,abs(q2.x)/hw)),cw); em+=gm*on*warm*lv_*(mix(rm,cc*cc*1.35,cw)*.95+.02)*mix(1.15,.72,cw)*fall*step(.01,uNight)*fd+in_*(1.-fd)*on*warm*lv_*mix(.30,.16,cw); }
   } else { // sill, drip shadow and apartment rail
     float sl=aa(.05-abs(q.y-s0+.045),w)*aa(hw+.09-abs(q.x),w); dc=mix(dc,mix(dc,vec3(.55,.54,.52),.75),sl*md); float dp=smoothstep(1.0,.0,s0-.09-q.y)*step(q.y,s0-.09)*smoothstep(hw+.12,hw-.1,abs(q.x)); float hw_=h11(id*6.7+.3); float dn=texture2D(uNoise,vec2(p.x*1.15+id*3.,p.y*.045+seed)).a*.6+texture2D(uNoise,vec2(p.x*3.7,p.y*.05+id)).r*.4+smoothstep(.16,.0,abs(abs(q.x)-hw-.03))*.16; dc*=mix(vec3(1.),vec3(.56,.55,.51),dp*smoothstep(.46,.78,dn)*mix(.10,.95,smoothstep(.55,.75,hw_))); }
 }`;
@@ -217,7 +237,7 @@ export class Buildings {
   constructor(scene, q) {
     this.scene = scene; this.atlas = signAtlas(q && q.trees < .5 ? .5 : 1); this.chunks = new Map(); const CS = 210;
     W.shopKind = shopKind; W.arcD = arcD; this.rooms = new Rooms(q); this.tenA = new Uint8Array(33 * 4096 * 4); this.tenN = 0; this.tenT = new THREE.DataTexture(this.tenA, 33, 4096, THREE.RGBAFormat); this.signs = new Signs(scene, q);
-    this.mat = std({ color: 0xffffff, vertexColors: true, roughness: .9 }, { key: 'facade', uniforms: { uTen: { value: this.tenT }, ...RMU, ...MIR }, vhead: 'attribute vec3 aU; attribute vec2 aV; attribute vec4 aS; varying vec4 vU; flat varying vec4 vS;', vert: 'vU=vec4(aU.xy,aV/256.);vS=vec4(aS.x,aU.z,aS.z/1000.,aS.w>39999.?aS.w-40000.:aS.w/1000.);', head: MIRROR + '\n' + ROOMS + FACADE, color: `{ vec3 nw_=wNorm(normal); facade(diffuseColor.rgb,roughnessFactor,metalnessFactor,nw_,totalEmissiveRadiance); normal=vNorm(nw_); if(vS.x>19.5){ metalnessFactor*=1.-uNight; roughnessFactor=mix(roughnessFactor,.92,uNight); } }`, patch: glaze });
+    this.mat = std({ color: 0xffffff, vertexColors: true, roughness: .9 }, { key: 'facade', reflectivity: 'smoothstep(.012,.055,gSpec)*(1.-smoothstep(.16,.32,material.roughness))', uniforms: { uTen: { value: this.tenT }, ...RMU, ...MIR }, vhead: 'attribute vec3 aU; attribute vec2 aV; attribute vec4 aS; varying vec4 vU; flat varying vec4 vS;', vert: 'vU=vec4(aU.xy,aV/256.);vS=vec4(aS.x,aU.z,aS.z/1000.,aS.w>39999.?aS.w-40000.:aS.w/1000.);', head: MIRROR + '\n' + ROOMS + FACADE, color: `{ vec3 nw_=wNorm(normal); facade(diffuseColor.rgb,roughnessFactor,metalnessFactor,nw_,totalEmissiveRadiance); normal=vNorm(nw_); if(vS.x>19.5){ metalnessFactor*=1.-uNight; roughnessFactor=mix(roughnessFactor,.92,uNight); } }`, patch: glaze });
     this.signMat = std({ map: this.atlas.tex, roughness: .42, alphaTest: .5 }, { key: 'sign', vhead: 'varying float vNk;', vert: 'vNk=length(normal);', head: 'varying float vNk;', color: `{ if(vNk<.9&&uNight*.34>(vNk-.5)*2.) discard; float lu=dot(diffuseColor.rgb,vec3(.3,.6,.1)); totalEmissiveRadiance+=diffuseColor.rgb*uNight*mix(1.05,.26,smoothstep(.10,.70,lu)); }` });
     this.props = { tank: this.tankS(scene), ac: this.acS(scene), vent: this.ventS(scene), fronts: new Fronts(scene, glaze) };
     for (const b of W.b) { if (b.retired) continue; const k = Math.floor(b.cx / CS) + ',' + Math.floor(b.cz / CS); let c = this.chunks.get(k); if (!c) this.chunks.set(k, c = { f: new Geo({ position: 3, normal: 3, color: 3, aU: 4, aS: 4 }), s: new Geo() }); this.make(b, c); }
