@@ -13,6 +13,7 @@ export class MapUI {
   // Camera markers and festival pins can also have a numeric fifth field.
   destination(pin) {
     if (W.poi.includes(pin)) {
+      if(pin[0]==='station2' && pin[1]==='문곡역' && W.mungok) return [W.mungok.x,W.mungok.z];
       const door = W.b[pin[4]]?.door;
       if (door) return door;
       // Custom landmarks keep their public approach in the interaction list.
