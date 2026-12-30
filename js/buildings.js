@@ -234,14 +234,30 @@ export const shopKind = b => /생선|건어물|횟집|수산/.test(b.n) ? 9 : /�
 /** what a pane throws back: the street in the mirror cube, an invented skyline beyond it */
 const glaze = s => { s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nif(uNight>.05&&roughnessFactor<.3) reflectedLight.directSpecular*=mix(1.,.012,uNight);').replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n if(roughnessFactor<.2){ vec3 rw=wNorm(reflect(-geometryViewDir,geometryNormal)); float az=atan(rw.z,rw.x)*3.1; vec2 cl=floor(vWP.xz/14.); float i0=floor(az*2.4+h21(cl)*9.); float sk=mix(.06,.34,h11(i0*7.3+cl.x))*step(.22,h11(i0*3.1+cl.y)); float m=smoothstep(sk-.012,sk+.012,rw.y); radiance=mix(uFogA*(.10+.16*h11(i0*5.1))*(1.-uNight*.8),radiance,m);  vec4 mr=mirror(vWP,rw,roughnessFactor); radiance=mix(radiance,mr.rgb,mr.a); }`); };
 export class Buildings {
-  constructor(scene, q) {
+  constructor(scene, q, deferred=false) {
     this.scene = scene; this.atlas = signAtlas(q && q.trees < .5 ? .5 : 1); this.chunks = new Map(); const CS = 210;
     W.shopKind = shopKind; W.arcD = arcD; this.rooms = new Rooms(q); this.tenA = new Uint8Array(33 * 4096 * 4); this.tenN = 0; this.tenT = new THREE.DataTexture(this.tenA, 33, 4096, THREE.RGBAFormat); this.signs = new Signs(scene, q);
     this.mat = std({ color: 0xffffff, vertexColors: true, roughness: .9 }, { key: 'facade', reflectivity: 'smoothstep(.012,.055,gSpec)*(1.-smoothstep(.16,.32,material.roughness))', uniforms: { uTen: { value: this.tenT }, ...RMU, ...MIR }, vhead: 'attribute vec3 aU; attribute vec2 aV; attribute vec4 aS; varying vec4 vU; flat varying vec4 vS;', vert: 'vU=vec4(aU.xy,aV/256.);vS=vec4(aS.x,aU.z,aS.z/1000.,aS.w>39999.?aS.w-40000.:aS.w/1000.);', head: MIRROR + '\n' + ROOMS + FACADE, color: `{ vec3 nw_=wNorm(normal); facade(diffuseColor.rgb,roughnessFactor,metalnessFactor,nw_,totalEmissiveRadiance); normal=vNorm(nw_); if(vS.x>19.5){ metalnessFactor*=1.-uNight; roughnessFactor=mix(roughnessFactor,.92,uNight); } }`, patch: glaze });
     this.signMat = std({ map: this.atlas.tex, roughness: .42, alphaTest: .5 }, { key: 'sign', vhead: 'varying float vNk;', vert: 'vNk=length(normal);', head: 'varying float vNk;', color: `{ if(vNk<.9&&uNight*.34>(vNk-.5)*2.) discard; float lu=dot(diffuseColor.rgb,vec3(.3,.6,.1)); totalEmissiveRadiance+=diffuseColor.rgb*uNight*mix(1.05,.26,smoothstep(.10,.70,lu)); }` });
     this.props = { tank: this.tankS(scene), ac: this.acS(scene), vent: this.ventS(scene), fronts: new Fronts(scene, glaze) };
-    for (const b of W.b) { if (b.retired) continue; const k = Math.floor(b.cx / CS) + ',' + Math.floor(b.cz / CS); let c = this.chunks.get(k); if (!c) this.chunks.set(k, c = { f: new Geo({ position: 3, normal: 3, color: 3, aU: 4, aS: 4 }), s: new Geo() }); this.make(b, c); }
-    this.CS = CS; this.outer();
+    this.CS=CS;
+    if (!deferred) { this.buildSpan(0,W.b.length); this.outer(); }
+  }
+  async populate(yieldFrame) {
+    let start=performance.now();
+    for(let i=0; i<W.b.length; i+=32) {
+      const end=Math.min(i+32,W.b.length);
+      this.buildSpan(i,end);
+      if(performance.now()-start>32) {
+        await yieldFrame(end/W.b.length);
+        start=performance.now();
+      }
+    }
+    this.outer();
+  }
+  buildSpan(lo,hi) {
+    const CS=this.CS;
+    for(let i=lo;i<hi;i++) { const b=W.b[i]; if (b.retired) continue; const k = Math.floor(b.cx / CS) + ',' + Math.floor(b.cz / CS); let c = this.chunks.get(k); if (!c) this.chunks.set(k, c = { f: new Geo({ position: 3, normal: 3, color: 3, aU: 4, aS: 4 }), s: new Geo() }); this.make(b, c); }
   }
   /** the registered buildings beyond the walkable edge: plain bodies with the same walls and roofs, seated on the horizon mesh */
   outer() { const at = W.farMesh; if (!at) return; let n = 0; for (const [q, t, f, h, pit] of W.outer || []) { const P = []; for (let k = 0; k < q.length; k += 2) P.push([q[k], q[k + 1]]); if (polyArea(P, 1) > 0) P.reverse(); let cx = 0, cz = 0; for (const p of P) { cx += p[0] / P.length; cz += p[1] / P.length; } if (inside(cx, cz, -3)) continue; const y = at(cx, cz); if (y === null) continue; const r = rng(++n * 977 + 5), key = 'o' + Math.floor(cx / 640) + ',' + Math.floor(cz / 640); let c = this.chunks.get(key); if (!c) this.chunks.set(key, c = { f: new Geo({ position: 3, normal: 3, color: 3, aU: 4, aS: 4 }), s: new Geo() }); let lo = y; for (const p of P) { const e = at(...p); if (e !== null) lo = Math.min(lo, e); } const b = { t, f, Y: 0, c: '', k: pit ? 'g' : 'f', r: pick(r, ['k', 'c', 'n', 'r', 'b', 'k', 'n']) }, sd = styleSeed(b, r), H = h || (t === 2 ? 3.5 + (f - 1) * 3.05 : t === 3 ? f * 2.72 : t === 5 ? 4.4 : f * 2.75), tint = pick(r, t === 0 ? COL.house : t === 3 ? COL.apt : t === 5 ? COL.ware : t === 4 ? COL.pub : sd < .32 ? COL.brick : COL.villa), rf = roofOf(r, b); this.ag = .4 + r() * .5; const fr = P.map((_, i) => i === 0); if (pit && P.length === 4) this.gable(c, P, lo, y + .1, H, sd, f, tint, rf, fr, t === 5 ? 5 : t, 21, .4, .4, t === 5 ? 0 : r() < .7 ? 1 : 0); else this.prism(c, P, lo, y + .1, H, t, t === 3 ? r() : sd, f, tint, t === 3 ? '#77786f' : rf, fr, { par: t === 0 ? .4 : .9 }); } }

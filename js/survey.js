@@ -27,16 +27,54 @@ export function underpass() {
 export function overD(x, z) { let b = 99; for (const r of W.over) for (let k = 1; k < r.p.length; k++) { const sg = [...r.p[k - 1], ...r.p[k]], d = segD(sg, x, z); if (d < b) { b = d; overD.r = r; overD.d = r.s[k - 1] + sg.t * (r.s[k] - r.s[k - 1]); } } return b; }
 
 /** ease short humps out of the lanes; run once on the bare ground and again (with the house plots held fixed) after the plots are cut */
-export function easeLanes(fix) {
-  const { H, nx, nz, g } = W, node = (x0, z0, x1, z1, f) => { const a = Math.max(0, Math.floor((x0 - W.x0) / g)), b = Math.min(nx - 1, Math.ceil((x1 - W.x0) / g)), c = Math.max(0, Math.floor((z0 - W.z0) / g)), d = Math.min(nz - 1, Math.ceil((z1 - W.z0) / g)); for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) f(W.x0 + i * g, W.z0 + j * g, j * nx + i); };
+// Rasterize the narrow corridor of each segment. Keep the original segment
+// order on ties, and write heights only after the whole lane is sampled.
+export async function easeLanes(fix, pause) {
+  const { H, nx, nz, g } = W;
+  let dist = new Float64Array(0), along = dist;
   const land = (x, z, r, gr, b) => { if (fix) return; const L = W.land, i = (x - W.x0) / (W.x1 - W.x0) * L.w | 0, j = (z - W.z0) / (W.z1 - W.z0) * L.h | 0; for (let v = -1; v < 2; v++) for (let u = -1; u < 2; u++) { const p = i + u, q = j + v; if (p < 0 || q < 0 || p >= L.w || q >= L.h) continue; const k = (q * L.w + p) * 4; L.d[k] = r; L.d[k + 1] = gr; L.d[k + 2] = b; } };
   for (const r of W.roads) { const n = Math.max(2, Math.ceil(r.len / 2)), h = []; if (r.maj && !r.lv && !fix) continue; let steep = 0; for (let i = 0; i <= n; i++) { const p = polyAt(r, r.len * i / n); h.push(heightAt(p[0], p[1])); if (i && Math.abs(h[i] - h[i - 1]) / (r.len / n) > .27) steep++; } if ((!r.lv || fix) && !steep) continue;
     const a = h.slice(), st = r.len / n, mean = Math.abs(h[n] - h[0]) / r.len, lim = Math.max(.2, mean * 1.12); for (let it = 0; it < 260; it++) for (let i = 1; i < n; i++) { const m = (a[i - 1] + a[i + 1]) / 2, s = Math.max(Math.abs(a[i] - a[i - 1]), Math.abs(a[i + 1] - a[i])) / st; a[i] = lerp(a[i], m, r.lv && !fix ? (it < 40 ? .5 : s > lim ? .5 : 0) : s > lim ? .5 : 0); }
-    const xs = r.p.map(q => q[0]), zs = r.p.map(q => q[1]), R = r.w + 4.5, acc = r.s; node(Math.min(...xs) - R, Math.min(...zs) - R, Math.max(...xs) + R, Math.max(...zs) + R, (x, z, k) => { let b = 1e9, bd = 0; for (let i = 1; i < r.p.length; i++) { const p = r.p[i - 1], q = r.p[i], dx = q[0] - p[0], dz = q[1] - p[1], t = clamp(((x - p[0]) * dx + (z - p[1]) * dz) / (dx * dx + dz * dz || 1)), qx = x - p[0] - dx * t, qz = z - p[1] - dz * t, d = qx * qx + qz * qz; if (d < b) { b = d; bd = lerp(acc[i - 1], acc[i], t); } } if (b > R * R) return; b = Math.sqrt(b); const u = clamp(bd / st, 0, n - .001), i = u | 0, y = lerp(a[i], a[i + 1], u - i); if (fix && fix[k]) return; const keep = S(-.3, 1.6, roadD(x, z, r)) * S(.4, 2.6, riverD(x, z)) * S(3.6, 6.2, railD(x, z)); H[k] = lerp(H[k], y, (1 - S(r.w + 1.2, R, b)) * keep); if (r.lv && b < r.w) land(x, z, 0, 0, 255); }); }
+    const xs = r.p.map(p=>p[0]), zs = r.p.map(p=>p[1]), R = r.w + 4.5;
+    const left = x => Math.max(0, Math.floor((x-R-W.x0)/g)), right = x => Math.min(nx-1, Math.ceil((x+R-W.x0)/g));
+    const top = z => Math.max(0, Math.floor((z-R-W.z0)/g)), bottom = z => Math.min(nz-1, Math.ceil((z+R-W.z0)/g));
+    const x0 = left(Math.min(...xs)), z0 = top(Math.min(...zs));
+    const width = right(Math.max(...xs))-x0+1, rows = bottom(Math.max(...zs))-z0+1;
+    if (width <= 0 || rows <= 0) continue;
+    const size = width*rows;
+    if (size > dist.length) {
+      dist = new Float64Array(Math.max(size,dist.length*2,1024));
+      along = new Float64Array(dist.length);
+    }
+    dist.fill(Infinity,0,size);
+    for (let i=1; i<xs.length; i++) {
+      const px=xs[i-1], pz=zs[i-1], dx=xs[i]-px, dz=zs[i]-pz, len2=dx*dx+dz*dz || 1;
+      const l=left(Math.min(px,xs[i])), u=right(Math.max(px,xs[i])), end=bottom(Math.max(pz,zs[i]));
+      for (let j=top(Math.min(pz,zs[i])); j<=end; j++) {
+        const vz=W.z0+j*g-pz;
+        for (let col=l, m=(j-z0)*width+l-x0; col<=u; col++,m++) {
+          const vx=W.x0+col*g-px, t=clamp((vx*dx+vz*dz)/len2);
+          const qx=vx-dx*t, qz=vz-dz*t, d=qx*qx+qz*qz;
+          if (d < dist[m]) { dist[m]=d; along[m]=lerp(r.s[i-1],r.s[i],t); }
+        }
+      }
+    }
+    for (let j=0,m=0; j<rows; j++) for (let col=0; col<width; col++,m++) {
+      if (dist[m]>R*R) continue;
+      const k=(z0+j)*nx+x0+col;
+      if (fix && fix[k]) continue;
+      const x=W.x0+(x0+col)*g, z=W.z0+(z0+j)*g, b=Math.sqrt(dist[m]);
+      const u=clamp(along[m]/st,0,n-.001), i=u|0, y=lerp(a[i],a[i+1],u-i);
+      const keep=S(-.3,1.6,roadD(x,z,r))*S(.4,2.6,riverD(x,z))*S(3.6,6.2,railD(x,z));
+      H[k]=lerp(H[k],y,(1-S(r.w+1.2,R,b))*keep);
+      if (r.lv && b<r.w) land(x,z,0,0,255);
+    }
+    if (pause && pause.due()) await pause();
+  }
 }
 
 /** level the playing fields and the yard, and dig the lane under the bridge; runs before house plots are cut */
-export function level() {
+export function level(pause) {
   const { H, nx, nz, g } = W, node = (x0, z0, x1, z1, f) => { const a = Math.max(0, Math.floor((x0 - W.x0) / g)), b = Math.min(nx - 1, Math.ceil((x1 - W.x0) / g)), c = Math.max(0, Math.floor((z0 - W.z0) / g)), d = Math.min(nz - 1, Math.ceil((z1 - W.z0) / g)); for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) f(W.x0 + i * g, W.z0 + j * g, j * nx + i); };
   const land = (x, z, r, gr, b) => { const L = W.land, i = (x - W.x0) / (W.x1 - W.x0) * L.w | 0, j = (z - W.z0) / (W.z1 - W.z0) * L.h | 0; for (let v = -1; v < 2; v++) for (let u = -1; u < 2; u++) { const p = i + u, q = j + v; if (p < 0 || q < 0 || p >= L.w || q >= L.h) continue; const k = (q * L.w + p) * 4; L.d[k] = r; L.d[k + 1] = gr; L.d[k + 2] = b; } };
   // the city hall stands on one level terrace: the court between its two blocks is flat asphalt with parking on both sides
@@ -46,7 +84,7 @@ export function level() {
   node(360, 1090, 520, 1790, (x, z, k) => { const d = railD(x, z); if (d > 44 || !railD.seg) return; const s = railD.seg, cx = lerp(s[0], s[2], railD.t), o = x > cx ? d : -d, w = YARD.w(z), a = S(1090, 1130, z) * (1 - S(1700, 1780, z)); const m = o < 0 ? 1 - S(6, 15, -o) : 1 - S(w + .6, w + 5.5, o); if (m <= 0) return; H[k] = lerp(H[k], railD.y - .42, m * a * S(-.2, 2.2, roadD(x, z))); if (o > -8 && o < w + 1) land(x, z, 0, 40, 60); });
   { const c = [533, 1855]; node(c[0] - 30, c[1] - 30, c[0] + 30, c[1] + 30, (x, z, k) => { H[k] -= 1.0 * (1 - S(7, 28, Math.hypot(x - c[0], z - c[1]))); }); }
   // lanes added from the map drawing get their own bed, and short humps left by the height data are eased out of the old ones
-  easeLanes();
+  return easeLanes(null, pause);
 }
 
 const turf = P => { const [a, b, , d] = P.p, L = Math.hypot(b[0] - a[0], b[1] - a[1]), D = Math.hypot(d[0] - a[0], d[1] - a[1]), long = L >= D, hl = Math.max(L, D) / 2, hw = Math.min(L, D) / 2, k = { soccer: 0, track: 1, futsal: 2, court: 3, sand: 4, tennis: 5, grass: 6, slab: 7 }[P.k];

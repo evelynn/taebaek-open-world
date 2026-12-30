@@ -10,10 +10,26 @@ const Y0 = 650; // metres above sea level that map to y = 0
 const get = async u => { const r = await fetch(u); if (!r.ok) throw new Error(u + ' ' + r.status); return r; };
 async function bitmapPixels(url) {
   const b = await (await get(url)).blob(); let bm; try { bm = await createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); } catch { bm = await createImageBitmap(b); }
-  const c = document.createElement('canvas'); c.width = bm.width; c.height = bm.height; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(bm, 0, 0); return { w: bm.width, h: bm.height, d: x.getImageData(0, 0, bm.width, bm.height).data };
+  const c=document.createElement('canvas');
+  try {
+    c.width=bm.width; c.height=bm.height;
+    const x=c.getContext('2d',{willReadFrequently:true});
+    x.drawImage(bm,0,0);
+    return { w:bm.width, h:bm.height, d:x.getImageData(0,0,bm.width,bm.height).data };
+  } finally {
+    bm.close?.();
+    c.width=c.height=1;
+  }
 }
-export async function loadWorld(progress) {
-  const files = ['data/world.json', 'data/models.json']; let n = 0; const tick = r => (progress(++n / 6), r);
+export async function loadWorld(progress, yieldFrame) {
+  let stamp=performance.now();
+  const pause=yieldFrame && (async value=>{
+    if (value) progress(value);
+    await yieldFrame();
+    stamp=performance.now();
+  });
+  if (pause) pause.due=()=>performance.now()-stamp>40;
+  const files = ['data/world.json', 'data/models.json']; let n = 0; const tick = r => (progress(++n / (pause ? 18 : 6)), r);
   const [w, models, hp, lp, fp, vp, cars, models3, carlod, lots] = await Promise.all([get(files[0]).then(r => r.json()).then(tick), get(files[1]).then(r => r.json()).then(tick), bitmapPixels('data/height.png').then(tick), bitmapPixels('data/land.png').then(tick), bitmapPixels('data/far.png').then(tick), bitmapPixels('data/veg.png').then(tick), get('data/cars.json').then(r => r.json()), get('data/places.json').then(r => r.json()), get('data/carlod.json').then(r => r.json()).catch(() => null), get('data/lots.json').then(r => r.json()).catch(() => null)]); W.lots = lots;
   Object.assign(W, w, { models, cars, models3, carlod }); W.trails = w.trails.map(p => ({ p })); const M = w.meta; W.Y0 = Y0;
   const n0 = M.nx, m0 = M.nz, H0 = new Float32Array(n0 * m0); for (let i = 0; i < H0.length; i++) H0[i] = (hp.d[i * 4] * 256 + hp.d[i * 4 + 1]) / 64 + M.hmin - Y0;
@@ -21,7 +37,7 @@ export async function loadWorld(progress) {
   const nx = n0 * 2 - 1, nz = m0 * 2 - 1, H = new Float32Array(nx * nz), c4 = (a, b, c, d) => (9 * (b + c) - a - d) / 16; for (let j = 0; j < m0; j++) for (let i = 0; i < n0; i++) { const k = j * n0 + i; H[j * 2 * nx + i * 2] = H0[k]; if (i < n0 - 1) H[j * 2 * nx + i * 2 + 1] = c4(H0[i ? k - 1 : k], H0[k], H0[k + 1], H0[i < n0 - 2 ? k + 2 : k + 1]); } for (let j = 0; j < m0 - 1; j++) for (let i = 0; i < nx; i++) { const k = j * 2 * nx + i, d = nx * 2; H[k + nx] = c4(H[j ? k - d : k], H[k], H[k + d], H[j < m0 - 2 ? k + 2 * d : k + d]); }
   W.H = H; W.nx = nx; W.nz = nz; W.g = M.G / 2; W.x0 = M.X0; W.z0 = M.Z0; W.x1 = M.X0 + (n0 - 1) * M.G; W.z1 = M.Z0 + (m0 - 1) * M.G;
   G.uWorld.value.set(W.x0, W.z0, W.x1 - W.x0, W.z1 - W.z0);
-  { const t = new THREE.DataTexture(new Uint8Array(vp.d.buffer.slice(0)), vp.w, vp.h); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; G.uVeg.value = t; W.veg = vp; }
+  { const t = new THREE.DataTexture(new Uint8Array(vp.d.buffer, vp.d.byteOffset, vp.d.byteLength), vp.w, vp.h); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; G.uVeg.value = t; W.veg = vp; }
   W.land = lp; const F = new Float32Array(fp.w * fp.h); for (let i = 0; i < F.length; i++) F[i] = (fp.d[i * 4] * 256 + fp.d[i * 4 + 1]) / 32 - Y0; W.far = { w: fp.w, h: fp.h, d: F };
   correctStreets(W); localStreets(W);
   correctBuildings(W, heightAt);
@@ -45,7 +61,12 @@ export async function loadWorld(progress) {
   W.addSolid = (x, z, r, h, kind) => { const o = { x, z, r, h, kind }; push(W.solids, Math.floor((x - W.x0) / C), Math.floor((z - W.z0) / C), o); return o; };
   W.cellOf = (m, x, z) => m.get(Math.floor((x - W.x0) / C) + Math.floor((z - W.z0) / C) * 4096) || EMPTY;
   W.near = (m, x, z, f) => { const i = Math.floor((x - W.x0) / C), j = Math.floor((z - W.z0) / C); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const c = m.get(i + a + (j + b) * 4096); if (c) for (const o of c) f(o); } };
-  summits(); level(); underpass(); streamPark(); terrace(); repairCrossfalls();
+  if (pause) await pause(.4);
+  summits(); await level(pause); underpass(); streamPark();
+  if (pause) await pause(.52);
+  await terrace(pause);
+  if (pause) await pause(.85);
+  repairCrossfalls();
   // ---- smoothed river levels
   for (const v of W.rivers) {
     const L = v.p, s = [0]; for (let k = 1; k < L.length; k++) s.push(s[k - 1] + Math.hypot(L[k][0] - L[k - 1][0], L[k][1] - L[k - 1][1])); v.s = s; v.len = s[s.length - 1]; const n = Math.max(2, Math.ceil(v.len / 5)); v.q = [];
@@ -56,7 +77,7 @@ export async function loadWorld(progress) {
     if (lv[0] < lv[n]) { v.rev = true; } if (!v.rev) for (let i = 1; i <= n; i++) lv[i] = Math.min(lv[i], lv[i - 1] - .002); else for (let i = n - 1; i >= 0; i--) lv[i] = Math.min(lv[i], lv[i + 1] - .002);
     const drop = v.brook ? .72 : v.hw > 5 ? 3.1 : v.hw > 3.5 ? 2.5 : 1.7; v.wl = lv.map(y => y - drop); v.drop = drop; if (v.hw > 3.5) { const o = v.wl.slice(); for (let i = 0; i <= n; i++) { let b = i; if (!v.rev) { while (b < n && b % 9 !== 4) b++; } else while (b > 0 && b % 9 !== 4) b--; v.wl[i] = Math.max(o[b], o[i] - .75) + .001 * Math.abs(b - i); } }
   }
-  carveFall(); templePad(); iron(); gradeJunctions(); grounds(); yards(); easeBanks(); W.polyAt = polyAt; layLots(); planFlights(); return W;
+  carveFall(); templePad(); iron(); gradeJunctions(); grounds(); if (pause) await pause(.93); await yards(pause); easeBanks(); W.polyAt = polyAt; layLots(); planFlights(); if (pause) progress(1); return W;
 }
 const EMPTY = [];
 /** Terrain height; interpolates the same two triangles per cell that the mesh draws. */
@@ -91,7 +112,13 @@ export function roadRoom(x, z, nx, nz, half, depth, margin = .05) {
   inspect(0, half);
   return limit;
 }
-export function roadD(x, z, skip, majOnly) { let b = 99; roadD.seg = null; for (const s of W.cellOf(W.rg, x, z)) { if (s[5] === skip || majOnly && !s[5].maj) continue; const d = segD(s, x, z) - s[4]; if (d < b) { b = d; roadD.seg = s; roadD.t = s.t; } } return b; }
+export function roadD(x, z, skip, majOnly) { let b = 99; roadD.seg = null; for (const s of W.cellOf(W.rg, x, z)) { if (s[5] === skip || majOnly && !s[5].maj) continue; const px=s[0], pz=s[1], ex=s[2], ez=s[3], w=s[4], limit=b+w+1e-8;
+    if ((px-x>limit && ex-x>limit) || (x-px>limit && x-ex>limit) ||
+        (pz-z>limit && ez-z>limit) || (z-pz>limit && z-ez>limit)) continue;
+    const dx=ex-px, dz=ez-pz, vx=x-px, vz=z-pz;
+    const u=(vx*dx+vz*dz)/(dx*dx+dz*dz || 1), t=u<0?0:u>1?1:u;
+    const ax=vx-dx*t, az=vz-dz*t, d=Math.sqrt(ax*ax+az*az)-w;
+    if (d<b) { b=d; roadD.seg=s; roadD.t=s.t=t; } } return b; }
 export function riverD(x, z) { let b = 99; riverD.seg = null; for (const s of W.cellOf(W.vg, x, z)) { const d = segD(s, x, z) - s[4]; if (d < b) { b = d; riverD.seg = s; riverD.t = s.t; } } return b; }
 export function riverLevel(v, k, t) { const d = v.s[k] + (v.s[k + 1] - v.s[k]) * t, n = v.wl.length - 1, u = clamp(d / v.len * n, 0, n - .001), i = u | 0; return lerp(v.wl[i], v.wl[i + 1], u - i); }
 export function railD(x, z) { let b = 99; railD.seg = null; for (const s of W.cellOf(W.tg, x, z)) { const d = segD(s, x, z); if (d < b) { b = d; railD.seg = s; railD.y = lerp(W.rail[s[5]][2], W.rail[s[5] + 1][2], s.t); railD.t = s.t; } } return b; }
@@ -125,20 +152,42 @@ export function polyAt(r, d) { const s = r.s; let k = 1; while (k < s.length - 1
 
 /** Every house stands on its own levelled plot. The floor follows the street it opens on, the cut and fill run out within a few metres,
  *  and roads, rivers and the railway keep their surveyed height. */
-function terrace() {
-  const S = (a, b, t) => { t = clamp((t - a) / (b - a)); return t * t * (3 - 2 * t); }, N = W.H.length, num = new Float32Array(N), Hn = W.H.slice(), den = new Float32Array(N), mx = new Float32Array(N), G2 = W.g;
-  for (const b of W.b) { if (b.retired) continue; const P = b.p, n = P.length, h = [heightAt(b.cx, b.cz)]; let rd = 99, rh = 0; for (let i = 0; i < n; i++) { const p = P[i], q = P[(i + 1) % n], L = Math.hypot(q[0] - p[0], q[1] - p[1]), m = Math.max(1, Math.round(L / 3)); for (let k = 0; k < m; k++) { const x = lerp(p[0], q[0], k / m), z = lerp(p[1], q[1], k / m); h.push(heightAt(x, z)); if (L > 2) { const d = roadD(x, z); if (d < rd) { rd = d; const s = roadD.seg; if (s) { const t = segD(s, x, z) && s.t, a = lerp(s[0], s[2], t), c = lerp(s[1], s[3], t); rh = heightAt(lerp(x, a, .3), lerp(z, c, .3)); } } } } }
+// Isolate the solver from the large grading routine so its inner loop
+// stays monomorphic. Alternating sweep order is part of the height data.
+function sweep(H, nx, cells, it, w) {
+  const step=it&1 ? -1 : 1;
+  for(let i=it&1 ? cells.length-1 : 0, count=cells.length; count>0; count--,i+=step) {
+    const k=cells[i], a=(H[k-1]+H[k+1]+H[k-nx]+H[k+nx])/4;
+    H[k]=w===0 ? a : H[k]+(a-H[k])*w;
+  }
+}
+async function terrace(pause) {
+  const S = (a, b, t) => { t = clamp((t - a) / (b - a)); return t * t * (3 - 2 * t); }, N = W.H.length, num = new Float32Array(N), den = new Float32Array(N), mx = new Float32Array(N), G2 = W.g;
+  for (const b of W.b) { if (pause && !(b.i&63) && pause.due()) await pause(); if (b.retired) continue; const P = b.p, n = P.length, h = [heightAt(b.cx, b.cz)]; let rd = 99, rh = 0; for (let i = 0; i < n; i++) { const p = P[i], q = P[(i + 1) % n], L = Math.hypot(q[0] - p[0], q[1] - p[1]), m = Math.max(1, Math.round(L / 3)); for (let k = 0; k < m; k++) { const x = lerp(p[0], q[0], k / m), z = lerp(p[1], q[1], k / m); h.push(heightAt(x, z)); if (L > 2) { const d = roadD(x, z); if (d < rd) { rd = d; const s = roadD.seg; if (s) { const t = segD(s, x, z) && s.t, a = lerp(s[0], s[2], t), c = lerp(s[1], s[3], t); rh = heightAt(lerp(x, a, .3), lerp(z, c, .3)); } } } } }
     h.sort((a, c) => a - c); const lo = h[0], hi = h[h.length - 1], md = h[h.length >> 1], span = hi - lo, lim = b.t === 2 ? 2.6 : b.t === 3 || b.t === 4 ? .8 : 1.5; b.pad = rd < 9 ? lerp(md, clamp(rh + .06, md - lim, md + lim), S(9, 5.5, rd)) : md; b.span = span; if (b.s === 'station') { /* the station stands at the level of its square, with the platforms a storey-foot above behind it */ const f = b.p.map((p, i) => { const q = b.p[(i + 1) % b.p.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return [heightAt((p[0] + q[0]) / 2 + (q[1] - p[1]) / L * -4, (p[1] + q[1]) / 2 + (q[0] - p[0]) / L * 4), L]; }).filter(e => e[1] > 6).sort((u, v) => u[0] - v[0]); b.pad = f[Math.min(1, f.length - 1)][0] + .12; b.lvl = 1; } }
-  for (const b of W.b) { if (b.retired) continue; const R = 2.9 + Math.min(2.3, b.span * .4), x0 = Math.max(0, Math.floor((b.bb[0] - R - W.x0) / G2)), x1 = Math.min(W.nx - 1, Math.ceil((b.bb[2] + R - W.x0) / G2)), z0 = Math.max(0, Math.floor((b.bb[1] - R - W.z0) / G2)), z1 = Math.min(W.nz - 1, Math.ceil((b.bb[3] + R - W.z0) / G2));
+  for (const b of W.b) { if (pause && !(b.i&63) && pause.due()) await pause(); if (b.retired) continue; const R = 2.9 + Math.min(2.3, b.span * .4), x0 = Math.max(0, Math.floor((b.bb[0] - R - W.x0) / G2)), x1 = Math.min(W.nx - 1, Math.ceil((b.bb[2] + R - W.x0) / G2)), z0 = Math.max(0, Math.floor((b.bb[1] - R - W.z0) / G2)), z1 = Math.min(W.nz - 1, Math.ceil((b.bb[3] + R - W.z0) / G2));
     for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) { const d = polyD(b.p, W.x0 + i * G2, W.z0 + j * G2); if (d > R) continue; const w = 1 - S(1.3, R, d), k = j * W.nx + i, ww = (d < 0 ? 400 : 1 / (d * d * d + .02)) * w; num[k] += ww * b.pad; den[k] += ww; if (w > mx[k]) mx[k] = w; } }
-  for (let j = 0; j < W.nz; j++) for (let i = 0; i < W.nx; i++) { const k = j * W.nx + i; if (!(den[k] > 0)) continue; const x = W.x0 + i * G2, z = W.z0 + j * G2, dh = S(.45, 1.3, Math.abs(num[k] / den[k] - W.H[k])) * mx[k], keep = S(lerp(-.2, 1.7, dh), lerp(1.5, 3.3, dh), roadD(x, z)) * S(.8, 3, riverD(x, z)) * S(6.5, 11, railD(x, z)) * S(1, 4, pondD(x, z)); W.H[k] = lerp(W.H[k], num[k] / den[k], mx[k] * keep); }
+  // Reuse each consumed numerator for the original height, and mx for
+  // both road clearance tests. All foundation samples have d<.3 and positive weight.
+  if (pause) await pause(.60);
+  for (let j = 0; j < W.nz; j++) { if (pause && !(j&31) && pause.due()) await pause(); for (let i = 0; i < W.nx; i++) { const k = j * W.nx + i; if (!(den[k] > 0)) continue; const x = W.x0 + i * G2, z = W.z0 + j * G2, dh = S(.45, 1.3, Math.abs(num[k] / den[k] - W.H[k])) * mx[k], road=roadD(x,z), keep = S(lerp(-.2, 1.7, dh), lerp(1.5, 3.3, dh), road) * S(.8, 3, riverD(x, z)) * S(6.5, 11, railD(x, z)) * S(1, 4, pondD(x, z)); const original=W.H[k]; W.H[k] = lerp(original, num[k] / den[k], mx[k] * keep); num[k]=original; mx[k]=(road>.2 ? 1 : 0)+(road>=.4 ? 1 : 0); } }
   // paving between fixed levels (street, house floors, what grows wild) is drawn tight like a screed: no mounds, no dips
-  { const nx = W.nx, nz = W.nz, L = W.land, fr = new Uint8Array(N), cells = [], lane = [], fix = new Uint8Array(N); for (const b of W.b) { if (b.retired) continue; const x0 = Math.max(1, Math.ceil((b.bb[0] - W.x0) / G2)), x1 = Math.min(nx - 2, Math.floor((b.bb[2] - W.x0) / G2)), z0 = Math.max(1, Math.ceil((b.bb[1] - W.z0) / G2)), z1 = Math.min(nz - 2, Math.floor((b.bb[3] - W.z0) / G2)); for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) if (polyD(b.p, W.x0 + i * G2, W.z0 + j * G2) < .3) { const k = j * nx + i; if (roadD(W.x0 + i * G2, W.z0 + j * G2) > .2) { const up = b.pad - Hn[k]; /* a floor far above its slope stands on a plinth, not on a heap of earth */ W.H[k] = up > .7 ? b.pad - Math.min(1.9, (up - .7) * .85) : b.pad; fix[k] = 1; } } }
-    const near = new Uint8Array(N); for (let j = 7; j < nz - 7; j++) for (let i = 7; i < nx - 7; i++) if (den[j * nx + i] > 0) for (let q = -6; q <= 6; q += 3) for (let p = -6; p <= 6; p += 3) near[(j + q) * nx + i + p] = 1;
-    for (let j = 2; j < nz - 2; j++) for (let i = 2; i < nx - 2; i++) { const k = j * nx + i; if (!(near[k] || den[k] > 0) || fix[k]) continue; const x = W.x0 + i * G2, z = W.z0 + j * G2; const la = landAt(x, z); if (la[2] < .3 && la[0] > (den[k] > 0 ? .6 : .42) || riverD(x, z) < 2.4 || railD(x, z) < 10 || pondD(x, z) < 3 || W.overD && x > 330 && x < 510 && z > -780 && z < -640) continue; if (roadD(x, z) < .4) { lane.push(k); continue; } fr[k] = 1; cells.push(k); }
+  { const nx = W.nx, nz = W.nz, L = W.land, cells = [], lane = [], fix = new Uint8Array(N); for (const b of W.b) { if (pause && !(b.i&63) && pause.due()) await pause(); if (b.retired) continue; const x0 = Math.max(1, Math.ceil((b.bb[0] - W.x0) / G2)), x1 = Math.min(nx - 2, Math.floor((b.bb[2] - W.x0) / G2)), z0 = Math.max(1, Math.ceil((b.bb[1] - W.z0) / G2)), z1 = Math.min(nz - 2, Math.floor((b.bb[3] - W.z0) / G2)); for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) if (polyD(b.p, W.x0 + i * G2, W.z0 + j * G2) < .3) { const k = j * nx + i; if (den[k]>0 ? mx[k]>0 : roadD(W.x0 + i * G2, W.z0 + j * G2) > .2) { const up = b.pad - num[k]; /* a floor far above its slope stands on a plinth, not on a heap of earth */ W.H[k] = up > .7 ? b.pad - Math.min(1.9, (up - .7) * .85) : b.pad; fix[k] = 1; } } }
+    const near = new Uint8Array(num.buffer,0,N); near.fill(0); for (let j = 7; j < nz - 7; j++) for (let i = 7; i < nx - 7; i++) if (den[j * nx + i] > 0) for (let q = -6; q <= 6; q += 3) for (let p = -6; p <= 6; p += 3) near[(j + q) * nx + i + p] = 1;
+    for (let j = 2; j < nz - 2; j++) { if (pause && !(j&31) && pause.due()) await pause(); for (let i = 2; i < nx - 2; i++) { const k = j * nx + i; if (!(near[k] || den[k] > 0) || fix[k]) continue; const x = W.x0 + i * G2, z = W.z0 + j * G2; const la = landAt(x, z); if (la[2] < .3 && la[0] > (den[k] > 0 ? .6 : .42) || riverD(x, z) < 2.4 || railD(x, z) < 10 || pondD(x, z) < 3 || W.overD && x > 330 && x < 510 && z > -780 && z < -640) continue; if (den[k]>0 ? mx[k]<2 : roadD(x,z)<.4) { lane.push(k); continue; } cells.push(k); } }
     for (let it = 0; it < 14; it++) for (let q = 0; q < lane.length; q++) { const k = lane[it & 1 ? lane.length - 1 - q : q]; W.H[k] = lerp(W.H[k], (W.H[k - 1] + W.H[k + 1] + W.H[k - nx] + W.H[k + nx]) / 4, .5); }
-    for (let it = 0; it < 70; it++) { const w = it < 60 ? 1.55 : 1; for (let q = 0; q < cells.length; q++) { const k = cells[it & 1 ? cells.length - 1 - q : q], a = (W.H[k - 1] + W.H[k + 1] + W.H[k - nx] + W.H[k + nx]) / 4; W.H[k] += (a - W.H[k]) * w; } } W.screed = cells.length;
-    easeLanes(fix); for (let it = 0; it < 24; it++) for (let q = 0; q < cells.length; q++) { const k = cells[it & 1 ? cells.length - 1 - q : q]; W.H[k] = (W.H[k - 1] + W.H[k + 1] + W.H[k - nx] + W.H[k + nx]) / 4; }
+    if (pause) await pause(.68);
+    for(let it=0; it<70; it++) {
+      sweep(W.H,nx,cells,it,it<60 ? 1.55 : 1);
+      if (pause && pause.due()) await pause();
+    }
+    W.screed=cells.length;
+    await easeLanes(fix,pause);
+    for(let it=0; it<24; it++) {
+      sweep(W.H,nx,cells,it,0);
+      if (pause && pause.due()) await pause();
+    }
+    if (pause) await pause(.76);
     // car parks and school yards are graded to one plane each, with a fall for the rain and not a hump
     for (const [cx, cz, A0, B0, th] of W.parking) { if (A0 * B0 < 260) continue; const c = Math.cos(th), s = Math.sin(th), hx = A0 / 2, hz = B0 / 2, R = Math.hypot(hx, hz) + 7, M = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], Bv = [0, 0, 0], K = []; const sdr = (x, z) => { const u = Math.abs(x * c + z * s) - hx, v = Math.abs(-x * s + z * c) - hz; return Math.max(u, v) > 0 ? Math.hypot(Math.max(u, 0), Math.max(v, 0)) : Math.max(u, v); };
       for (let j = Math.max(2, Math.ceil((cz - R - W.z0) / G2)); j <= Math.min(nz - 3, (cz + R - W.z0) / G2); j++) for (let i = Math.max(2, Math.ceil((cx - R - W.x0) / G2)); i <= Math.min(nx - 3, (cx + R - W.x0) / G2); i++) { const x = i * G2 + W.x0 - cx, z = j * G2 + W.z0 - cz, d = sdr(x, z), k = j * nx + i; if (d > 6 || fix[k] || pondD(x + cx, z + cz) < 4 || riverD(x + cx, z + cz) < 2.5 || railD(x + cx, z + cz) < 9) continue; K.push([k, x, z, d]); if (d < 0) { const v = [x, z, 1]; for (let a = 0; a < 3; a++) { for (let b = 0; b < 3; b++) M[a][b] += v[a] * v[b]; Bv[a] += v[a] * W.H[k]; } } }
@@ -478,15 +527,26 @@ function templePad() {
 /** 황지천 옛 물길: the culverted brook that was opened again as a narrow park south of Beonyeong-ro; its strip is lawn and nobody builds on it */
 function streamPark() { const L = W.land, sx = L.w / (W.x1 - W.x0), sz = L.h / (W.z1 - W.z0), v = W.rivers.find(r => r.brook); if (!v) return; W.brook = v; const xs = v.p.map(p => p[0]), zs = v.p.map(p => p[1]); for (let z = Math.min(...zs) - 10; z < Math.max(...zs) + 10; z += .5 / sz) for (let x = Math.min(...xs) - 10; x < Math.max(...xs) + 10; x += .5 / sx) { let d = 99; for (let k = 1; k < v.p.length; k++) d = Math.min(d, segD([...v.p[k - 1], ...v.p[k]], x, z)); if (d > 7.2 || roadD(x, z) < .6) continue; const k = (Math.floor((z - W.z0) * sz) * L.w + Math.floor((x - W.x0) * sx)) * 4; L.d[k] = 0; L.d[k + 1] = 40; L.d[k + 2] = 0; }
   W.noYard = (x, z) => { if (x < Math.min(...xs) - 12 || x > Math.max(...xs) + 12 || z < Math.min(...zs) - 10 || z > Math.max(...zs) + 10) return false; for (let k = 1; k < v.p.length; k++) if (segD([...v.p[k - 1], ...v.p[k]], x, z) < 10) return true; return false; }; }
-function yards() {
+async function yards(pause) {
+  // Nine-metre rows jitter by at most three metres. With radii <=9
+  // only the last 3 rows can overlap, even at opposite jitter extremes.
+  let first=0;
+  const parking=W.parking.map(p=>[p[0],p[1],p[2]/2+3,p[3]/2+3,Math.cos(p[4]),Math.sin(p[4])]);
+  const schools=W.poi.filter(p=>p[0]==='school');
   const L = W.land, sx = L.w / (W.x1 - W.x0), sz = L.h / (W.z1 - W.z0), out = [], keep = [[-988,927,21], [171,-1367,19], [36, 226, 24], [-66, -1282, 26], [-2, 875, 66], [118, 118, 44], [565, -856, 40], [-6, -1290, 44], [92, -1312, 52], [107, 95, 62], [150, 196, 78], [572, -923, 60], [520, -803, 26]]; W.stuff = []; W.pock = W.pock || [];
   const paint = (x, z, r, seed) => { for (let j = Math.floor((z - r - W.z0) * sz); j <= (z + r - W.z0) * sz; j++) for (let i = Math.floor((x - r - W.x0) * sx); i <= (x + r - W.x0) * sx; i++) { if (i < 0 || j < 0 || i >= L.w || j >= L.h) continue; const X = (i + .5) / sx + W.x0, Z = (j + .5) / sz + W.z0, a = Math.atan2(Z - z, X - x), q = r * (.74 + .16 * Math.sin(a * 3 + seed) + .10 * Math.sin(a * 5 + seed * 2.3)); if (Math.hypot(X - x, Z - z) > q || roadD(X, Z) < 1.0) continue; const k = (j * L.w + i) * 4; L.d[k + 1] = 255; L.d[k + 2] = 0; L.d[k] = 0; } };
-  for (let z = W.z0 + 20; z < W.z1 - 20; z += 9) for (let x = W.x0 + 20; x < W.x1 - 20; x += 9) { const X = x + (hash2(x, z) - .5) * 6, Z = z + (hash2(z, x) - .5) * 6; if (X> -933 && X< -795 && Z>390 && Z<465) continue; const l = landAt(X, Z), wild = l[2] < .5; if (l[0] > .3 || W.noYard && W.noYard(X, Z)) continue; const rd = roadD(X, Z), sg = roadD.seg; if (rd < 3 || riverD(X, Z) < 4 || railD(X, Z) < 11 || pondD(X, Z) < 12 || keep.some(k => Math.hypot(k[0] - X, k[1] - Z) < k[2])) continue; let hb = 0; { let d = 16, near = 0; W.near(W.bg, X, Z, b => { const q = polyD(b.p, X, Z); if (q < d) d = q; if (q < 14) near = 1; }); if (d < 3.2) continue; hb = d; if (!near && rd > 13) continue; }
-    if (W.parking.some(p => { const c = Math.cos(p[4]), s = Math.sin(p[4]), dx = X - p[0], dz = Z - p[1]; return Math.abs(dx * c + dz * s) < p[2] / 2 + 3 && Math.abs(-dx * s + dz * c) < p[3] / 2 + 3; })) continue; if (W.poi.some(p => p[0] === 'school' && Math.hypot(p[2] - X, p[3] - Z) < 85)) continue; const r = Math.min(hb - .8, rd - 1, 9), h = hash2(X * 3.1, Z * 1.7), yw = sg ? Math.atan2(sg[2] - sg[0], sg[3] - sg[1]) : h * 6; if (out.some(o => (o[0] - X) ** 2 + (o[1] - Z) ** 2 < (o[2] + r * .7) ** 2)) continue; out.push([X, Z, r]);
+  for (let z = W.z0 + 20; z < W.z1 - 20; z += 9) { if (pause && pause.due()) await pause(); for (let x = W.x0 + 20; x < W.x1 - 20; x += 9) { const X = x + (hash2(x, z) - .5) * 6, Z = z + (hash2(z, x) - .5) * 6; if (X> -933 && X< -795 && Z>390 && Z<465) continue; const l = landAt(X, Z), wild = l[2] < .5; if (l[0] > .3 || W.noYard && W.noYard(X, Z)) continue; const rd = roadD(X, Z), sg = roadD.seg; if (rd < 3 || riverD(X, Z) < 4 || railD(X, Z) < 11 || pondD(X, Z) < 12 || keep.some(k => Math.hypot(k[0] - X, k[1] - Z) < k[2])) continue; let hb = 0; { let d = 16, near = 0; W.near(W.bg, X, Z, b => { const q = polyD(b.p, X, Z); if (q < d) d = q; if (q < 14) near = 1; }); if (d < 3.2) continue; hb = d; if (!near && rd > 13) continue; }
+    if (parking.some(p => { const c = p[4], s = p[5], dx = X - p[0], dz = Z - p[1]; return Math.abs(dx * c + dz * s) < p[2] && Math.abs(-dx * s + dz * c) < p[3]; })) continue; if (schools.some(p => Math.hypot(p[2] - X, p[3] - Z) < 85)) continue; const r = Math.min(hb - .8, rd - 1, 9), h = hash2(X * 3.1, Z * 1.7), yw = sg ? Math.atan2(sg[2] - sg[0], sg[3] - sg[1]) : h * 6; while(first<out.length && out[first][1]<z-19) first++;
+    let blocked=false;
+    for(let m=first;m<out.length;m++) {
+      const o=out[m];
+      if ((o[0]-X)**2+(o[1]-Z)**2<(o[2]+r*.7)**2) { blocked=true; break; }
+    }
+    if(blocked) continue; out.push([X, Z, r]);
     if (wild) { const q = hash2(Z * 2.3, X * 1.9); if (hb > 9 || r < 3) continue; if (q < .16) W.garden.push([X, Z, Math.min(9, r * 1.35), Math.min(5.5, r), Math.PI / 2 - yw]); else if (q < .21) W.stuff.push([['tarp', 'pallet', 'coal'][Math.floor(q * 997) % 3], X, Z, yw, r]); else if (q < .27 && rd < 6) W.pock.push([+X.toFixed(2), +Z.toFixed(2), yw]); }
     else if (h < .40 || r < 2.6) { paint(X, Z, r + .6, h * 40); if (r > 3.4 && h < .12) W.stuff.push(['weed', X, Z, yw, r]); }
     else if (h < .60 && r > 3.4) { paint(X, Z, r + .4, h * 40); W.garden.push([X, Z, Math.min(9, r * 1.35), Math.min(5.5, r * 1.0), Math.PI / 2 - yw]); }
     else if (h < .84) { const n = Math.min(4, Math.floor(r / 1.25)), c = Math.cos(yw), s = Math.sin(yw), a = yw + Math.PI / 2; for (let i = 0; i < n; i++) { const u = (i - (n - 1) / 2) * 2.55; if (hash2(i + X, Z) < .78) W.pock.push([+(X + s * u).toFixed(2), +(Z + c * u).toFixed(2), a]); } if (r > 4.6) { paint(X + c * (r - .8), Z - s * (r - .8), 2.2, h * 9); } }
-    else W.stuff.push([['cont', 'pallet', 'tarp', 'pipe', 'coal'][Math.floor(hash2(Z, X) * 5)], X, Z, yw, r]); }
+    else W.stuff.push([['cont', 'pallet', 'tarp', 'pipe', 'coal'][Math.floor(hash2(Z, X) * 5)], X, Z, yw, r]); } }
   W.nyard = out.length;
 }

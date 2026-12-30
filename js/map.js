@@ -90,12 +90,37 @@ export class MapUI {
       this.hit.push([x/d,z/d,['streetView',label,door.x+.78*door.nx,door.z+.78*door.nz,picture]]);
     }
   }
-  constructor() { const S = this.s = W.lowq ? .46 : .62, w = Math.round((W.x1 - W.x0) * S), h = Math.round((W.z1 - W.z0) * S), c = this.c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); this.w = w; this.h = h; const X = v => (v - W.x0) * S, Z = v => (v - W.z0) * S; this.X = X; this.Z = Z;
-    const im = x.createImageData(w, h), L = W.land; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const a = i / w * L.w | 0, b = j / h * L.h | 0, k = (b * L.w + a) * 4, wx = W.x0 + i / S, wz = W.z0 + j / S; const f = L.d[k] / 255, g = L.d[k + 1] / 255, p = L.d[k + 2] / 255; let r = 240, G = 233, B = 216; r = lerp(r, 171, f); G = lerp(G, 187, f); B = lerp(B, 142, f); r = lerp(r, 200, g); G = lerp(G, 212, g); B = lerp(B, 160, g); r = lerp(r, 226, p * (1 - f)); G = lerp(G, 218, p * (1 - f)); B = lerp(B, 204, p * (1 - f)); const e = heightAt(wx + 6, wz + 6) - heightAt(wx - 6, wz - 6), s = clamp(1 - e * .020, .72, 1.16), hh = heightAt(wx, wz) / 40, ct = Math.abs(hh - Math.round(hh)) < .018 + Math.abs(e) * .0012 ? .90 : 1, q = (j * w + i) * 4; im.data[q] = r * s * ct; im.data[q + 1] = G * s * ct; im.data[q + 2] = B * s * ct; im.data[q + 3] = 255; } x.putImageData(im, 0, 0); x.lineJoin = x.lineCap = 'round';
-    this.relief=im;
+  constructor() {
+    const S=this.s=W.lowq ? .46 : .62;
+    this.w=Math.round((W.x1-W.x0)*S);
+    this.h=Math.round((W.z1-W.z0)*S);
+    this.X=v=>(v-W.x0)*S;
+    this.Z=v=>(v-W.z0)*S;
+    this.way=this.route=null;
+  }
+  // Generate the visible patch in global pixel coordinates so adjacent
+  // patches have the exact same relief as the full overview.
+  reliefPatch(x,ox,oz,width,height) {
+    const {w,h,s:S}=this;
+    const im = x.createImageData(width,height), L = W.land; for (let j = Math.max(0,oz); j < Math.min(h,oz+height); j++) for (let i = Math.max(0,ox); i < Math.min(w,ox+width); i++) { const a = i / w * L.w | 0, b = j / h * L.h | 0, k = (b * L.w + a) * 4, wx = W.x0 + i / S, wz = W.z0 + j / S; const f = L.d[k] / 255, g = L.d[k + 1] / 255, p = L.d[k + 2] / 255; let r = 240, G = 233, B = 216; r = lerp(r, 171, f); G = lerp(G, 187, f); B = lerp(B, 142, f); r = lerp(r, 200, g); G = lerp(G, 212, g); B = lerp(B, 160, g); r = lerp(r, 226, p * (1 - f)); G = lerp(G, 218, p * (1 - f)); B = lerp(B, 204, p * (1 - f)); const e = heightAt(wx + 6, wz + 6) - heightAt(wx - 6, wz - 6), s = clamp(1 - e * .020, .72, 1.16), hh = heightAt(wx, wz) / 40, ct = Math.abs(hh - Math.round(hh)) < .018 + Math.abs(e) * .0012 ? .90 : 1, q = ((j-oz) * width + i-ox) * 4; im.data[q] = r * s * ct; im.data[q + 1] = G * s * ct; im.data[q + 2] = B * s * ct; im.data[q + 3] = 255; }
+    return im;
+  }
+  overview() {
+    if(this.c) return this.c;
+    const c=document.createElement('canvas');
+    c.width=this.w; c.height=this.h;
+    const x=c.getContext('2d');
+    x.lineJoin=x.lineCap='round';
+    for(let j=0;j<this.h;j+=128) {
+      x.putImageData(this.reliefPatch(x,0,j,this.w,Math.min(128,this.h-j)),0,j);
+    }
     this.layers(x,W.b,W.roads);
+    return this.c=c;
+  }
+  buildGraph() {
     // graph for routing
-    this.adj = W.nodes.map(() => []); [...W.roads, ...W.over].forEach(r => { let c = r.len * (r.maj ? 1 : 1.55); if (!r.maj && !r.dk) sc: for (let d = 1; d < r.len; d += 1.5) { const q = W.polyAt(r, d); for (const b of W.cellOf(W.bg, q[0], q[1])) { const e = b.bb; if (q[0] > e[0] && q[0] < e[2] && q[1] > e[1] && q[1] < e[3] && polyD(b.p, q[0], q[1]) < -.4) { c = c * 3 + 150; break sc; } } } /* the survey has a house standing in it: a last resort */ this.adj[r.a].push([r.b, c, r, 1]); this.adj[r.b].push([r.a, c, r, -1]); }); this.way = null; this.route = null; }
+    this.adj = W.nodes.map(() => []); [...W.roads, ...W.over].forEach(r => { let c = r.len * (r.maj ? 1 : 1.55); if (!r.maj && !r.dk) sc: for (let d = 1; d < r.len; d += 1.5) { const q = W.polyAt(r, d); for (const b of W.cellOf(W.bg, q[0], q[1])) { const e = b.bb; if (q[0] > e[0] && q[0] < e[2] && q[1] > e[1] && q[1] < e[3] && polyD(b.p, q[0], q[1]) < -.4) { c = c * 3 + 150; break sc; } } } /* the survey has a house standing in it: a last resort */ this.adj[r.a].push([r.b, c, r, 1]); this.adj[r.b].push([r.a, c, r, -1]); });
+  }
   layers(x,buildings,roads,mini=false) {
     const {X,Z,s:S}=this;
     x.lineJoin=x.lineCap='round';
@@ -127,8 +152,10 @@ export class MapUI {
     if(patch.width!==w) patch.width=w;
     if(patch.height!==h) patch.height=h;
     const base=patch.getContext('2d');
-    base.clearRect(0,0,w,h);
-    base.putImageData(this.relief,-i,-j,i,j,w,h);
+    if(patch.left!==i || patch.top!==j || patch.pw!==w || patch.ph!==h) {
+      base.putImageData(this.reliefPatch(base,i,j,w,h),0,0);
+      Object.assign(patch,{left:i,top:j,pw:w,ph:h});
+    }
     ctx.save();
     ctx.scale(factor,factor);
     ctx.translate(-x0,-z0);
@@ -153,6 +180,7 @@ export class MapUI {
   nearRoad(x, z, driving=false) { let b = null, bd = 1e9; for (const r of W.roads) if(!driving || !r.walkOnly) for (let i = 1; i < r.p.length; i++) { const a = r.p[i - 1], c = r.p[i], dx = c[0] - a[0], dz = c[1] - a[1], t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)), d = Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t); if (d < bd) { bd = d; b = { x, z, r, i, t, p: [a[0] + dx * t, a[1] + dz * t], d: r.s[i - 1] + t * (r.s[i] - r.s[i - 1]) }; } } return b; }
   setWay(x, z, label) { this.way = { x, z, label }; this.end = this.nearRoad(x, z); this.route = null; this.rt = 0; } clearWay() { this.way = this.route = null; }
   plan(px, pz, driving=false) {
+    if(!this.adj) this.buildGraph();
     const A=this.nearRoad(px,pz,driving);
     const B=driving && this.end?.r.walkOnly ? this.nearRoad(this.end.x,this.end.z,true) : this.end;
     const allowed=(r,s)=>!driving || !r.walkOnly && (!r.oneWay || r.oneWay===s); this.route = null;
@@ -195,7 +223,7 @@ export class MapUI {
       } g.save(); g.translate(s.x + dx, s.z + dz); g.rotate(-s.yaw + Math.PI); const k = D / 210 / (zoom * this.s); g.scale(k, k); g.fillStyle = c; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1.6; g.stroke(); if (t) { g.fillStyle = '#fff'; g.font = '800 9.5px "Noto Sans KR",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 0, .5); } g.restore(); }; for (const p of W.poi) { const I = ICON[p[0]]; if (I && Math.hypot(p[2] - s.x, p[3] - s.z) < 175 / (s.fast ? .6 : 1)) pin(p[2], p[3], I[1], I[0], 7.5, false); } for (const m of s.marks || []) pin(m.x, m.z, m.c, m.t, m.r || 8.5); if (this.way) pin(this.way.x, this.way.z, '#a6680a', '★', 9); g.restore(); g.save(); g.translate(R, R * 1.18); g.rotate(s.yaw - s.head); g.fillStyle = '#fff'; g.strokeStyle = '#1c1a17'; g.lineWidth = 2 * D / 210; g.beginPath(); const u = D / 210; g.moveTo(0, -10 * u); g.lineTo(7 * u, 8 * u); g.lineTo(0, 4.5 * u); g.lineTo(-7 * u, 8 * u); g.closePath(); g.stroke(); g.fill(); g.restore(); const n = s.yaw, nx = R - Math.sin(n) * (R - 12 * u), ny = R + Math.cos(n) * (R - 12 * u); g.fillStyle = '#b3261e'; g.beginPath(); g.arc(nx, ny, 8.5 * u, 0, TAU); g.fill(); g.fillStyle = '#fff'; g.font = `800 ${10 * u}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('N', nx, ny + .5); }
   big(cv, v, s) { const g = cv.getContext('2d'), w = cv.width, h = cv.height, dp = v.dpr; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#d9cfb8'; g.fillRect(0, 0, w, h); const k = v.k * dp; const T = (x, z) => [(x - v.x) * k + w / 2, (z - v.z) * k + h / 2]; const o = T(W.x0, W.z0); g.imageSmoothingQuality = 'high';
     if(k>this.s*1.8) this.detail(g,this.detailPatch??=document.createElement('canvas'),v.x,v.z,k);
-    else g.drawImage(this.c,o[0],o[1],(W.x1-W.x0)*k,(W.z1-W.z0)*k);
+    else g.drawImage(this.overview(),o[0],o[1],(W.x1-W.x0)*k,(W.z1-W.z0)*k);
     g.strokeStyle = '#6b5a44'; g.lineWidth = 3 * dp; g.strokeRect(o[0], o[1], (W.x1 - W.x0) * k, (W.z1 - W.z0) * k); if (this.route) { g.strokeStyle = 'rgba(123,63,184,.92)'; g.lineWidth = 5 * dp; g.lineJoin = g.lineCap = 'round'; g.beginPath(); this.route.forEach((p, i) => i ? g.lineTo(...T(...p)) : g.moveTo(...T(...p))); g.stroke(); } g.textAlign = 'center'; g.textBaseline = 'middle'; if (v.k > .42) { const seen = new Map(); g.font = `600 ${11.5 * dp}px "Noto Sans KR",sans-serif`; for (const r of W.roads) { if (!r.n || r.len < 60) continue; const m = W.polyAt(r, r.len / 2), q = T(m[0], m[1]), L = seen.get(r.n) || []; if (q[0] < 0 || q[1] < 0 || q[0] > w || q[1] > h || L.some(a => Math.hypot(a[0] - q[0], a[1] - q[1]) < 260 * dp)) continue; L.push(q); seen.set(r.n, L); g.save(); g.translate(...q); let a = Math.atan2(m[3], m[2]); if (Math.abs(a) > Math.PI / 2) a += Math.PI; g.rotate(a); g.strokeStyle = '#fffaf0'; g.lineWidth = 3.5 * dp; g.strokeText(r.n, 0, 0); g.fillStyle = '#4a3d2c'; g.fillText(r.n, 0, 0); g.restore(); } } this.hit = [];
     const labels = [], occupied = [];
     for (const p of W.poi) {

@@ -30,8 +30,11 @@ function landTexture() {
 export const urbanAt = (x, z) => { const U = W.urban, i = clamp((x - W.x0) / (W.x1 - W.x0) * U.w | 0, 0, U.w - 1), j = clamp((z - W.z0) / (W.z1 - W.z0) * U.h | 0, 0, U.h - 1); return U.d[(j * U.w + i) * 4 + 3] / 255; };
 function heightTextures() {
   const { H, nx, nz, g } = W, ht = new THREE.DataTexture(H, nx, nz, THREE.RedFormat, THREE.FloatType); ht.minFilter = ht.magFilter = THREE.NearestFilter; ht.needsUpdate = true;
-  const n = new Uint8Array(nx * nz * 4); for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = H[j * nx + Math.max(0, i - 1)], b = H[j * nx + Math.min(nx - 1, i + 1)], c = H[Math.max(0, j - 1) * nx + i], e = H[Math.min(nz - 1, j + 1) * nx + i]; let x = (a - b) / (2 * g), z = (c - e) / (2 * g); const l = Math.hypot(x, 1, z), k = (j * nx + i) * 4; n[k] = (x / l * .5 + .5) * 255; n[k + 1] = 255 / l; n[k + 2] = (z / l * .5 + .5) * 255; n[k + 3] = 255; }
-  const nt = new THREE.DataTexture(n, nx, nz); nt.minFilter = THREE.LinearMipmapLinearFilter; nt.magFilter = THREE.LinearFilter; nt.generateMipmaps = true; nt.needsUpdate = true; return [ht, nt];
+  // Heightfields have an upward normal. Mobile only stores X/Z.
+  const stride = W.lowq ? 2 : 4;
+  const n = new Uint8Array(nx * nz * stride); for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = H[j * nx + Math.max(0, i - 1)], b = H[j * nx + Math.min(nx - 1, i + 1)], c = H[Math.max(0, j - 1) * nx + i], e = H[Math.min(nz - 1, j + 1) * nx + i]; let x = (a - b) / (2 * g), z = (c - e) / (2 * g); const l = Math.sqrt(x*x+1+z*z), k = (j * nx + i) * stride; n[k] = (x / l * .5 + .5) * 255; n[k + (stride===2?1:2)] = (z / l * .5 + .5) * 255;
+    if(stride===4){ n[k+1]=255/l; n[k+3]=255; } }
+  const nt = new THREE.DataTexture(n, nx, nz, stride===2 ? THREE.RGFormat : THREE.RGBAFormat); nt.unpackAlignment=1; nt.minFilter = THREE.LinearMipmapLinearFilter; nt.magFilter = THREE.LinearFilter; nt.generateMipmaps = true; nt.needsUpdate = true; return [ht, nt];
 }
 // forest colours shared by the ground, the far mountains and the trees, so nothing pops where one hands over to the next
 export const FOREST = `
@@ -53,7 +56,9 @@ uniform sampler2D uNrm,uSdf,uLand,uVeg;` + FOREST + `
       color: `{
       vec2 wp=vWP.xz; vec2 tu=(wp-uWorld.xy)/uWorld.zw; float dist=distance(vWP,cameraPosition); float near=1.-smoothstep(25.,70.,dist), mid=1.-smoothstep(90.,260.,dist);
       vec4 sd=texture2D(uSdf,tu); if(sd.g<0. && sd.r>0.35) discard;
-      vec3 N=normalize(texture2D(uNrm,tu).xyz*vec3(2.,1.,2.)-vec3(1.,0.,1.)); 
+      ${nt.format===THREE.RGFormat ?
+        'vec2 slopeXZ=texture2D(uNrm,tu).rg*2.-1.; vec3 N=normalize(vec3(slopeXZ.x,sqrt(max(.0001,1.-dot(slopeXZ,slopeXZ))),slopeXZ.y));' :
+        'vec3 N=normalize(texture2D(uNrm,tu).xyz*vec3(2.,1.,2.)-vec3(1.,0.,1.));'} 
       vec4 land=texture2D(uLand,tu);
       vec4 n1=texture2D(uNoise,wp*.0125), n2=texture2D(uNoise,wp*.11), n3=texture2D(uNoise,wp*.73), n0=texture2D(uNoise,wp*.0021);
       vec4 vg=texture2D(uVeg,tu); float spc=.45+(vg.r-.34)*.55+(n1.r-.5)*.22; float forest=land.r, grass=land.g, paved=land.b, urb=land.a;
@@ -177,11 +182,33 @@ uniform sampler2D uNrm,uSdf,uLand,uVeg;` + FOREST + `
       const n = 32 / st, P = [], I = []; for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) P.push(i * st, 0, j * st); const at = (i, j) => j * (n + 1) + i; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) I.push(at(i, j), at(i, j + 1), at(i + 1, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1));
       const sk = (list, flip) => { let p = -1; for (const v of list) { const k = P.length / 3; P.push(P[v * 3], 1, P[v * 3 + 2]); if (p >= 0) { const a = p, b = v, c = k - 1, d = k; flip ? I.push(a, c, b, b, c, d) : I.push(a, b, c, b, d, c); } p = v; } };
       const seq = f => Array.from({ length: n + 1 }, (_, k) => f(k)); sk(seq(k => at(k, 0)), false); sk(seq(k => at(k, n)), true); sk(seq(k => at(0, k)), true); sk(seq(k => at(n, k)), false);
-      const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(P.length).map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(I); const cap = 2600, a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iOff', a); g.instanceCount = 0; const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.receiveShadow = true; m.renderOrder = 10; scene.add(m); return { m, a, st }; });
+      const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(P.length).map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(I); const cap = Math.ceil((W.nx-1)/32)*Math.ceil((W.nz-1)/32), a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iOff', a); g.instanceCount = 0; const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.receiveShadow = true; m.renderOrder = 10; scene.add(m); return { m, a, st }; });
     this.chunks = []; for (let j = 0; j < W.nz - 1; j += 32) for (let i = 0; i < W.nx - 1; i += 32) { let lo = 1e9, hi = -1e9; for (let b = j; b <= Math.min(j + 32, W.nz - 1); b += 4) for (let a = i; a <= Math.min(i + 32, W.nx - 1); a += 4) { const h = W.H[b * W.nx + a]; lo = Math.min(lo, h); hi = Math.max(hi, h); } this.chunks.push({ i, j, hi, s: new THREE.Sphere(new THREE.Vector3(W.x0 + (i + 16) * W.g, (lo + hi) / 2, W.z0 + (j + 16) * W.g), W.g * 23 + (hi - lo) / 2) }); }
     this.buildFar(scene);
   }
-  update(cam, fr) { const n = [0, 0, 0, 0]; for (const c of this.chunks) { if (!fr.intersectsSphere(c.s)) continue; const d = Math.max(0, c.s.center.distanceTo(cam.position) - 46), q = 16 * W.g; if (d > 200 && OCC.hidden && OCC.hidden(c.s.center.x - q, c.s.center.x + q, c.s.center.z - q, c.s.center.z + q, c.hi)) continue; const l = d < 210 ? 0 : d < 520 ? 1 : d < 1300 ? 2 : 3, L = this.lods[l], k = n[l]++ * 3; L.a.array[k] = c.i; L.a.array[k + 1] = c.j; L.a.array[k + 2] = 2 + L.st * 1.6; } this.lods.forEach((L, i) => { L.m.geometry.instanceCount = n[i]; L.m.visible = n[i] > 0; L.a.needsUpdate = true; }); }
+  update(cam, fr) { const n = this.counts ||= new Uint32Array(4);
+    n.fill(0);
+    let dirty=0;
+    for (const c of this.chunks) { if (!fr.intersectsSphere(c.s)) continue; const d = Math.max(0, c.s.center.distanceTo(cam.position) - 46), q = 16 * W.g; if (d > 200 && OCC.hidden && OCC.hidden(c.s.center.x - q, c.s.center.x + q, c.s.center.z - q, c.s.center.z + q, c.hi)) continue; const l = d < 210 ? 0 : d < 520 ? 1 : d < 1300 ? 2 : 3, L = this.lods[l], k = n[l]++ * 3;
+      const data=L.a.array;
+      if(data[k]!==c.i || data[k+1]!==c.j || data[k+2]===0) {
+        data[k]=c.i; data[k+1]=c.j; data[k+2]=2+L.st*1.6;
+        dirty |= 1<<l;
+      }
+    }
+    for(let i=0;i<4;i++) {
+      const L=this.lods[i];
+      L.m.geometry.instanceCount=n[i];
+      L.m.visible=n[i]>0;
+      if(dirty & (1<<i)) {
+        // Preserve a pending longer range if the previous pass was culled.
+        const prior=L.a.updateRanges[0]?.count || 0;
+        L.a.clearUpdateRanges();
+        L.a.addUpdateRange(0,Math.max(prior,n[i]*3));
+        L.a.needsUpdate=true;
+      }
+    }
+  }
   buildFar(scene) { // ring of real mountains around the playable basin
     const s = 110, s2 = 50, R = 11500, R2 = 3800, P = [], I = [], cx = 0, cz = 0, nz_ = (x, z) => { const q = G.uNoise.value.image, N = q.width, o = c => { const u = (x * c - Math.floor(x * c)) * N, v = (z * c - Math.floor(z * c)) * N, i = u | 0, j = v | 0, a = u - i, b = v - j, g = (I, J) => q.data[((J % N) * N + I % N) * 4] / 255; return lerp(lerp(g(i, j), g(i + 1, j), a), lerp(g(i, j + 1), g(i + 1, j + 1), a), b); }; return (1 - Math.abs(o(.00071) * 2 - 1)) * 1.3 + o(.00153) * .9 - 1.35; }; const f = (x, z) => { const ox = Math.max(W.x0 - x, 0, x - W.x1), oz = Math.max(W.z0 - z, 0, z - W.z1), o = Math.hypot(ox, oz); let h = farHeight(x, z); if (o < 420) { const e = heightAt(clamp(x, W.x0, W.x1), clamp(z, W.z0, W.z1)); h = lerp(e - (o < 1 ? 9 : 1.5), h, sstep(0, 420, o)); } else { const k = sstep(420, 1100, o), sl = Math.hypot(farHeight(x + 90, z) - farHeight(x - 90, z), farHeight(x, z + 90) - farHeight(x, z - 90)) / 180; h += nz_(x, z) * 34 * k * sstep(.12, .42, sl); } const r = Math.hypot(x, z); return h - sstep(R * .8, R * 1.3, r) * 160 - r * r / 12.74e6; };
     const xs = [], zs = []; const axis = (a, lo, hi) => { for (let v = -R; v < -R2 - 1; v += s) a.push(v); for (let v = -R2; v < R2 - 1; v += s2) a.push(v); for (let v = R2; v <= R + 1; v += s) a.push(v); for (const e of [lo, hi]) { let b = 0; a.forEach((v, i) => { if (Math.abs(v - e) < Math.abs(a[b] - e)) b = i; }); a[b] = e; } }; axis(xs, W.x0, W.x1); axis(zs, W.z0, W.z1); const n = xs.length, id = new Int32Array((n + 1) * (zs.length + 1)).fill(-1);

@@ -72,7 +72,21 @@ export class Mem {
     const own = k === 'rsign2' || inst || o.isLineSegments || o.material.transparent || this.seen && this.seen.has(g) || !g.attributes.position.array, end = own ? null : sorted(g); (this.seen = this.seen || new Set()).add(g); this.L.push({ o, b, R, l: o.layers.mask, on: true, end, n: -1, f: k === 'facade' ? .0008 : .00026, hid: k !== 'far' && k !== 'farS' }); }
   /** a slice of the list each frame: switch off what is out of reach or behind the houses, thin out what is far, and give memory back once well out of reach */
   update(cam, all) { const L = this.L, p = cam.position; if (!(Math.abs(p.x) + Math.abs(p.y) + Math.abs(p.z) < 1e6)) return; const a = this.at || (this.at = { x: 1e9, y: 0, z: 0 }); /* after a jump (travel, a loaded game, a cut) nothing decided for the old place holds */ if (Math.abs(p.x - a.x) + Math.abs(p.y - a.y) + Math.abs(p.z - a.z) > 12) all = true; a.x = p.x; a.y = p.y; a.z = p.z; this.sky.update(p, all);
-    /* whatever is near is there, every frame, no matter what the slice below has got to */ for (let i = 0; i < L.length; i++) { const e = L[i]; if (e.on) continue; const b = e.b, x = Math.max(b.min.x - p.x, 0, p.x - b.max.x), z = Math.max(b.min.z - p.z, 0, p.z - b.max.z), y = Math.max(b.min.y - p.y, 0, p.y - b.max.y); if (x * x + y * y + z * z < NEAR * NEAR) { e.on = true; e.up = 1; e.o.layers.mask = e.l; if (e.end) { e.n = e.end[7]; e.o.geometry.setDrawRange(0, e.n); } } }
+    // Static world bounds. The expanded candidate set covers all positions
+    // within 24 m of its anchor, including diagonal movement. Rebuild after pack.
+    const near=this.near || (this.near=[]), anchor=this.anchor;
+    if(all || !anchor || anchor.length!==L.length ||
+       (p.x-anchor.x)**2+(p.y-anchor.y)**2+(p.z-anchor.z)**2>=24*24) {
+      near.length=0;
+      this.anchor={x:p.x,y:p.y,z:p.z,length:L.length};
+      for(const e of L) {
+        const b=e.b;
+        if(b.min.x-p.x<=NEAR+24 && p.x-b.max.x<=NEAR+24 &&
+           b.min.z-p.z<=NEAR+24 && p.z-b.max.z<=NEAR+24 &&
+           b.min.y-p.y<=NEAR+24 && p.y-b.max.y<=NEAR+24) near.push(e);
+      }
+    }
+    for (let i=0;i<near.length;i++) { const e=near[i]; if (e.on) continue; const b = e.b, x = Math.max(b.min.x - p.x, 0, p.x - b.max.x), z = Math.max(b.min.z - p.z, 0, p.z - b.max.z), y = Math.max(b.min.y - p.y, 0, p.y - b.max.y); if (x * x + y * y + z * z < NEAR * NEAR) { e.on = true; e.up = 1; e.o.layers.mask = e.l; if (e.end) { e.n = e.end[7]; e.o.geometry.setDrawRange(0, e.n); } } }
     // A whole block may pass the eviction threshold at once. Spread GPU
     // deletes across visits, and recheck distance if the driver turns back.
     let evictions = all ? L.length : 6;

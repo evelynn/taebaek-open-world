@@ -44,10 +44,13 @@ export class Render {
           }
           c/=weight;
         }
-      } else { c=texture2D(tDiffuse,vUv).rgb; vec2 p=1./uRes; vec3 n=texture2D(tDiffuse,vUv+vec2(0.,p.y)).rgb+texture2D(tDiffuse,vUv-vec2(0.,p.y)).rgb+texture2D(tDiffuse,vUv+vec2(p.x,0.)).rgb+texture2D(tDiffuse,vUv-vec2(p.x,0.)).rgb; vec3 s=c+(c-n*.25)*uSh; c=clamp(s,min(c,n*.25)*.6,max(c,n*.25)*1.5); }
+      } else if(uFx>1.5) { c=texture2D(tDiffuse,vUv).rgb; }
+      else { c=texture2D(tDiffuse,vUv).rgb; vec2 p=1./uRes; vec3 n=texture2D(tDiffuse,vUv+vec2(0.,p.y)).rgb+texture2D(tDiffuse,vUv-vec2(0.,p.y)).rgb+texture2D(tDiffuse,vUv+vec2(p.x,0.)).rgb+texture2D(tDiffuse,vUv-vec2(p.x,0.)).rgb; vec3 s=c+(c-n*.25)*uSh; c=clamp(s,min(c,n*.25)*.6,max(c,n*.25)*1.5); }
         if(uFx>.5){ vec2 p=1./uRes; vec3 w=vec3(.3,.6,.1); vec3 a=texture2D(tDiffuse,vUv+vec2(-p.x,-p.y)*.75).rgb,b=texture2D(tDiffuse,vUv+vec2(p.x,-p.y)*.75).rgb,e=texture2D(tDiffuse,vUv+vec2(-p.x,p.y)*.75).rgb,f=texture2D(tDiffuse,vUv+p*.75).rgb; 
+          // On phones reuse the diagonal footprint for sharpening.
+          if(uFx>1.5){ vec3 avg=(a+b+e+f)*.25; c=clamp(c+(c-avg)*uSh,min(c,avg)*.6,max(c,avg)*1.5); }
           #define LM(q) (dot(q,w)/(1.+dot(q,w)))
-          float la=LM(a),lb=LM(b),le=LM(e),lf=LM(f),lm=LM(c); float mn=min(lm,min(min(la,lb),min(le,lf))),mx=max(lm,max(max(la,lb),max(le,lf))); vec2 dr=vec2(-((la+lb)-(le+lf)),(la+le)-(lb+lf)); dr/=min(abs(dr.x),abs(dr.y))+max((la+lb+le+lf)*.03,.008); dr=clamp(dr,-6.,6.)*p; vec3 r1=.5*(texture2D(tDiffuse,vUv+dr*(1./3.-.5)).rgb+texture2D(tDiffuse,vUv+dr*(2./3.-.5)).rgb),r2=r1*.5+.25*(texture2D(tDiffuse,vUv-dr*.5).rgb+texture2D(tDiffuse,vUv+dr*.5).rgb); float l2=LM(r2); if(mx-mn>.02) c=l2<mn||l2>mx?r1:r2; }
+          float la=LM(a),lb=LM(b),le=LM(e),lf=LM(f),lm=LM(c); float mn=min(lm,min(min(la,lb),min(le,lf))),mx=max(lm,max(max(la,lb),max(le,lf))); if(mx-mn>.02){ vec2 dr=vec2(-((la+lb)-(le+lf)),(la+le)-(lb+lf)); dr/=min(abs(dr.x),abs(dr.y))+max((la+lb+le+lf)*.03,.008); dr=clamp(dr,-6.,6.)*p; vec3 r1=.5*(texture2D(tDiffuse,vUv+dr*(1./3.-.5)).rgb+texture2D(tDiffuse,vUv+dr*(2./3.-.5)).rgb),r2=r1*.5+.25*(texture2D(tDiffuse,vUv-dr*.5).rgb+texture2D(tDiffuse,vUv+dr*.5).rgb); float l2=LM(r2); c=l2<mn||l2>mx?r1:r2; } }
         if(uAO>.5){ vec3 A=texture2D(tAO,vUv).rgb;
           float z=texture2D(tD,vUv).r;
           float viewZ=uNF.x/(1.-z*(1.-uNF.x/uNF.y));
@@ -87,7 +90,10 @@ export class Render {
   setQuality(q) {
     G.uFx.value=q.ao || q.bloom ? 1 : 0;
     this.final.uniforms.uRays.value=q.bloom && (q.ao || q.taa) ? 1 : 0;
-    this.q = q; this.final.uniforms.uFx.value = q.msaa ? 0 : 1; this.final.uniforms.uSh.value = q.msaa ? .34 : .16; const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight), pr = pixelRatio(q,w,h,devicePixelRatio); this.r.setPixelRatio(pr); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); const W = Math.round(w * pr), H = Math.round(h * pr);
+    this.q = q; this.final.uniforms.uFx.value = q.msaa ? 0 : q.pixels ? 2 : 1; this.final.uniforms.uSh.value = q.msaa ? .34 : .16; const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight), pr = pixelRatio(q,w,h,devicePixelRatio);
+    if(this.rt && this.viewportQ===q && this.vw===w && this.vh===h && this.pr===pr) return;
+    this.viewportQ=q; this.vw=w; this.vh=h; this.pr=pr;
+    this.r.setPixelRatio(pr); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); const W = Math.round(w * pr), H = Math.round(h * pr);
     for (const k of ['rt', 'aoA', 'aoB', 'hA', 'hB', 'giA', 'giB', 'cmp']) { this[k] && this[k].dispose(); this[k] = null; } this.fsq = this.fsq || new FullScreenQuad(); this.rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: q.msaa, depthTexture: q.ao || q.taa ? new THREE.DepthTexture(W, H, THREE.UnsignedIntType) : null }); this.final.uniforms.uRes.value.set(W, H);
     this.final.uniforms.tAO.value=null; this.final.uniforms.uAO.value=0;
     if (q.ao || q.contact) { const o = { type: THREE.UnsignedByteType, depthBuffer: false }; this.aoA = new THREE.WebGLRenderTarget(W >> 1, H >> 1, o); this.aoB = this.aoA.clone(); this.aoMat = this.aoMat || this.makeAO();
