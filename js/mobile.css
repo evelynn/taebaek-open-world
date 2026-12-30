@@ -160,3 +160,14 @@ body[data-touch] #hud {
 @media(max-height:440px) {
   #panel #pick {max-width:calc(100% - 90px);max-height:75%;overflow:auto;gap:6px 10px;padding:8px;bottom:10px}
 }
+
+#hud #maneuver:not([hidden]) {
+  display:table; margin:4px 0; padding:3px 9px;
+  background:rgba(9,35,38,.88); color:#bff9df;
+  border-left:3px solid #71e6bb; border-radius:2px 7px 7px 2px;
+  font-size:14px; line-height:1.4; font-weight:700; font-variant-numeric:tabular-nums;
+}
+[data-touch] #hud #maneuver:not([hidden]) {font-size:12px;padding:1px 6px}
+@media(max-height:470px) {
+  [data-touch] #hud #maneuver:not([hidden]) {margin:2px 0;font-size:11px}
+}

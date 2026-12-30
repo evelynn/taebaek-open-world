@@ -1,3 +1,4 @@
+import {Footprints} from './traces.js';
 import { Transit } from './transit.js';
 // game.js — rules of play: on foot, at the wheel, on the train; jobs, shops, police, saves
 import { THREE, G, V3, std, Geo, clamp, lerp, sstep, angDiff, TAU, col, rng } from './core.js';
@@ -23,7 +24,7 @@ const STAMP_NAME = { station: '태백역', pond: '황지연못', tower: '산업�
 
 export class Game {
   get movers() { return [...this.extra,...this.transit.visible]; }
-  constructor(o) { Object.assign(this, o); this.transit = new Transit(); this.mode = 'title'; this.money = 50000; this.hp = 100; this.hurtT = 0; this.heat = 0; this.stamps = new Set(); this.lampGot = new Set(); this.own = []; this.keys = {}; this.cy = 0; this.cp = .16; this.cd = 4.6; this.camP = new V3(); this.camT = new V3(); this.shake = 0; this.view = 0; this.job = null; this.t = 0; this.touch = { x: 0, z: 0 }; this.cop = []; this.look = [0, 0]; this.set = { sens: 1, inv: false, q: this.q, hud: true }; this.visited = 0; this.quest = 0; this.lampItems(); this.shopSpots(); this.load(); this.part = this.particles(); this.skid = this.skids(); this.tmp = new V3(); this.extra = []; this.props = new Props(this.scene); this.stampN = STAMPS.length; this.access = new Access(this); this.traffic.onArrive = v => this.stepOut(v); this.story = new Story(this); }
+  constructor(o) { Object.assign(this, o); this.transit = new Transit(); this.mode = 'title'; this.money = 50000; this.hp = 100; this.hurtT = 0; this.heat = 0; this.stamps = new Set(); this.lampGot = new Set(); this.own = []; this.keys = {}; this.cy = 0; this.cp = .16; this.cd = 4.6; this.motionPref=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)'); this.camP = new V3(); this.camT = new V3(); this.shake = 0; this.view = 0; this.job = null; this.t = 0; this.touch = { x: 0, z: 0 }; this.cop = []; this.look = [0, 0]; this.set = { sens: 1, inv: false, q: this.q, hud: true }; this.visited = 0; this.quest = 0; this.lampItems(); this.shopSpots(); this.load(); this.part = this.particles(); this.skid = this.skids(); this.tmp = new V3(); this.extra = []; this.props = new Props(this.scene); this.stampN = STAMPS.length; this.access = new Access(this); this.traffic.onArrive = v => this.stepOut(v); this.story = new Story(this); }
   // ---------------------------------------------------------- persistence
   // ---------------------------------------------------------- saving: an automatic one, a quick one and five named places, each a full snapshot
   snap() { const p = this.pl, v = this.car, s = this.sky, tr = this.mode === 'train' ? W.spots.find(q => q.type === 'platform') : this.transit.rider?.run.at.part.from, r = n => Math.round(n * 100) / 100, F = v || tr || p; return { v: 2, avatar: p.avatar, at: Date.now(), where: this.street || this.area || '태백', area: this.area || '', m: this.money, hp: Math.max(1, Math.round(this.hp)), s: [...this.stamps], l: [...this.lampGot], q: this.quest, x: r(F.x), z: r(F.z), y: tr ? undefined : r(F.y), yaw: r(v ? v.yaw : p.yaw), cy: r(this.cy), cp: r(this.cp), view: this.view, car: v ? { t: v.type, c: '#' + v.c.getHexString(), k: v.skin, hp: Math.round(v.hp), f: r(v.fuel ?? .6), li: !!v.lights, tu: v.tune, gr: v.gripK, own: v.own } : null, set: { sens: this.set.sens, inv: this.set.inv, vol: this.au.vol, mus: this.au.mus }, se: s.season, w: s.weather, h: r(s.hour), day: s.day, sp: s.speed, hat: this.hat, best: this.best, st: this.story.data(), lk: this.lookO }; }
@@ -55,7 +56,7 @@ export class Game {
     { const L = d.lk || {}, h = c => /^#[0-9a-f]{6}$/i.test(c) ? c : undefined; this.lookO = {}; this.style({ top: h(L.top), hair: h(L.hair) }); } const S = this.sky; if (['spring', 'summer', 'autumn', 'winter'].includes(d.se)) S.setSeason(d.se); if (['clear', 'cloudy', 'rain', 'snow', 'fog'].includes(d.w)) S.setWeather(d.w); if (Number.isFinite(d.h)) S.hour = ((d.h % 24) + 24) % 24; S.day = d.day | 0; if (Number.isFinite(d.sp)) S.speed = clamp(d.sp, 0, .2); S.force = 2;
     let x = d.x, z = d.z, hit = false; for (const b of W.cellOf(W.bg, x, z)) if (b.t !== 9 && polyD(b.p, x, z) < .05 && !(Number.isFinite(d.y) && d.y > b.y + b.h - .5)) hit = true; if (hit) { const q = this.map.nearRoad(x, z).p; x = q[0]; z = q[1]; }
     this.pl.tp(x, z, +d.yaw || 0); if (!hit && Number.isFinite(d.y)) { const g = groundAt(x, z, d.y + .6); if (Math.abs(g - d.y) < 1.5) this.pl.y = g; }
-    if (d.car && (d.car.t !== 'bus' || this.story.S.cars[d.car.own]?.t === 'bus') && Object.hasOwn(TYPES, d.car.t)) { const c = d.car, v = makeVehicle(c.t, x, z, +d.yaw || 0, { color: /^#[0-9a-f]{6}$/i.test(c.c) ? c.c : '#dfe0e0', skin: [0, 1, 2].includes(c.k) ? c.k : 0 }); if (Number.isFinite(d.y) && Math.abs(groundAt(x, z, d.y + .6) - d.y) < 1.5) { v.y = d.y; settle(v, 1); } if (Number.isInteger(c.own) && this.story.S.cars[c.own]) { v.own = c.own; this.story.mine = v; } v.hp = clamp(+c.hp || 100, 5, 100); v.fuel = clamp(+c.f ?? .5); v.lights = !!c.li; if (c.tu) v.tune = clamp(+c.tu || 1, 1, 1.6); if (c.gr) v.gripK = clamp(+c.gr || 1, 1, 1.4); v.player = 1; v.parked = 0; v.hit = 0; v.fw = 0; this.car = v; this.mode = 'car'; this.pl.b.o.visible = false; this.camYawOff = 0; this.freeT = 0; }
+    if (d.car && (d.car.t !== 'bus' || this.story.S.cars[d.car.own]?.t === 'bus') && Object.hasOwn(TYPES, d.car.t)) { const c = d.car, v = makeVehicle(c.t, x, z, +d.yaw || 0, { color: /^#[0-9a-f]{6}$/i.test(c.c) ? c.c : '#dfe0e0', skin: [0, 1, 2].includes(c.k) ? c.k : 0 }); if (Number.isFinite(d.y) && Math.abs(groundAt(x, z, d.y + .6) - d.y) < 1.5) { v.y = d.y; settle(v, 1); } if (Number.isInteger(c.own) && this.story.S.cars[c.own]) { v.own = c.own; this.story.mine = v; } v.hp = clamp(+c.hp || 100, 5, 100); v.fuel = clamp(+c.f ?? .5); v.lights = !!c.li; if (c.tu) v.tune = clamp(+c.tu || 1, 1, 1.6); if (c.gr) v.gripK = clamp(+c.gr || 1, 1, 1.4); v.pedal = v.stopTimer = this.revT = this.bend = 0; v.player = 1; v.parked = 0; v.hit = 0; v.fw = 0; this.car = v; this.mode = 'car'; this.pl.b.o.visible = false; this.camYawOff = 0; this.freeT = 0; }
     this.snapCam(); if (Number.isFinite(d.cy)) this.cy = d.cy; if (Number.isFinite(d.cp)) this.cp = clamp(d.cp, -.62, 1.25); if ([0, 1, 2].includes(d.view)) this.view = d.view; this.next(); this.loading = 0; }
   loadData(d) { if (!this.valid(d)) return false; if (this.mode === 'title') { this.settings(d); this.resume(d); return true; } this.ui.close(1); this.ui.fade(() => { this.apply(d); this.save(); this.ui.zone('불러왔습니다', d.where || '태백', 1); }); return true; }
   // ---------------------------------------------------------- world population
@@ -77,7 +78,10 @@ export class Game {
   puff(x, y, z, o = {}) { const P = this.part, q = P.p[P.i++ % P.n]; Object.assign(q, { x, y, z, vx: (Math.random() - .5) * (o.s || 1), vy: o.vy ?? .5, vz: (Math.random() - .5) * (o.s || 1), l: o.l || 1, L: o.l || 1, r: o.r || .4, k: o.k || 0, g: o.g || 0, a: o.a || .4 }); }
   stepParts(dt) { const P = this.part, a = P.g.attributes.position.array, b = P.g.attributes.a.array; P.p.forEach((q, i) => { if (q.l > 0) { q.l -= dt; q.vy -= q.g * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; const t = q.l / q.L; a[i * 3] = q.x; a[i * 3 + 1] = q.y; a[i * 3 + 2] = q.z; b[i * 4] = q.a * t; b[i * 4 + 1] = q.k === 1 ? q.r : q.r * (2 - t); b[i * 4 + 2] = q.k; } else a[i * 3 + 1] = -999; }); P.g.attributes.position.needsUpdate = P.g.attributes.a.needsUpdate = true; }
   skids() { const n = 700, g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 12), 3)); g.setAttribute('al', new THREE.BufferAttribute(new Float32Array(n * 4), 1)); const I = []; for (let i = 0; i < n; i++) I.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 2, i * 4 + 1, i * 4 + 3); g.setIndex(I); const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -9, vertexShader: 'attribute float al; varying float v; void main(){ v=al; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }', fragmentShader: 'varying float v; void main(){ gl_FragColor=vec4(.012,.012,.013,v); }' })); m.frustumCulled = false; m.renderOrder = 15; this.scene.add(m); return { g, n, i: 0, last: [null, null] }; }
-  skidMark(k, x, z, dx, dz, al) { const S = this.skid, L = S.last[k]; if (al < .05) { S.last[k] = null; return; } const w = .11, y = heightAt(x, z) + .025, A = [x - dz * w, y, z + dx * w], B = [x + dz * w, y, z - dx * w]; if (L && Math.hypot(L.x - x, L.z - z) > .25) { const i = S.i++ % S.n, p = S.g.attributes.position.array, a = S.g.attributes.al.array; p.set([...L.A, ...L.B, ...A, ...B], i * 12); a[i * 4] = a[i * 4 + 1] = L.al; a[i * 4 + 2] = a[i * 4 + 3] = al; S.g.attributes.position.needsUpdate = S.g.attributes.al.needsUpdate = true; S.last[k] = { x, z, A, B, al }; } else if (!L) S.last[k] = { x, z, A, B, al }; }
+  skidMark(k, x, z, dx, dz, al) { const S=this.skid;
+    let L=S.last[k];
+    if(L && (L.owner!==this.car || Math.hypot(L.x-x,L.z-z)>4)) L=S.last[k]=null;
+    if (al < .05) { S.last[k] = null; return; } const w = .11, y = groundAt(x,z,this.car.y+.55) + .025, A = [x - dz * w, y, z + dx * w], B = [x + dz * w, y, z - dx * w]; if (L && Math.hypot(L.x - x, L.z - z) > .25) { const i = S.i++ % S.n, p = S.g.attributes.position.array, a = S.g.attributes.al.array; p.set([...L.A, ...L.B, ...A, ...B], i * 12); a[i * 4] = a[i * 4 + 1] = L.al; a[i * 4 + 2] = a[i * 4 + 3] = al; S.g.attributes.position.needsUpdate = S.g.attributes.al.needsUpdate = true; S.last[k] = { x, z, A, B, al, owner:this.car }; } else if (!L) S.last[k] = { x, z, A, B, al, owner:this.car }; }
   // ---------------------------------------------------------- start
   begin(cont) { const d = this.saved; if (!cont) { this.money = 50000; this.hp = 100; this.quest = 0; this.stamps.clear(); this.lampGot.clear(); this.hat = 0; this.best = undefined; this.lookO = {}; this.style({}); this.story.restore(null); } const h = W.home; this.pl.tp(h[0], h[1], h[2]); this.cy = this.pl.yaw; this.mode = 'foot'; this.car = null; this.story.stand('suv', { x: h[0], z: h[1] }, { c: '#7e1a1c' }); this.story.stand('sedan', { x: h[0], z: h[1] }, { c: '#dfe0e0' }); for (const [x, z, y] of this.lmk.busBays || []) { const v = makeVehicle('bus', x, z, y); v.parked = v.keep = 1; this.traffic.parked.push(v); this.traffic.idx(v); } if (cont && d) this.apply(d); if (!(cont && d)) this.snapCam(); this.refill(); this.ui.start(); this.ui.zone('태백', '강원특별자치도 · 해발 ' + Math.round(this.pl.y + W.Y0) + 'm'); this.next(); }
   next() { if (this.story.run) return; if (this.story.cur) return this.story.guide(); const Q = [['황지연못까지 걸어가 보세요', 'pond'], ['차를 한 대 타 보세요', null], ['산업전사위령탑에서 시내를 내려다보세요', 'tower'], ['태백역 승강장에서 기차를 타 보세요', 'platform'], ['광부의 안전등 20개와 명소 도장 14개를 모아 보세요', null]]; const q = Q[Math.min(this.quest, 4)]; this.ui.goal(q[0]); this.map.clearWay(); if (q[1]) { const s = W.spots.find(s => s.type === q[1]); if (s) this.map.setWay(s.x, s.z, s.name); } }
@@ -125,7 +129,7 @@ export class Game {
     releaseJunction(this.traffic,v);
     // A driven car no longer owns a route, slot or stop reason from its AI driver.
     v.rx = v.rz = v.why = v.g0 = v.kerb = v.park = v.next = v.cn = v.con = v.R = undefined;
-    v.nodeT = v.wait = v.rev = v.hold = 0; v.player = 1; v.parked = 0; v.hit = 0; v.fw = v.fw || 0; v.fuel = v.fuel ?? .45 + Math.random() * .5; if (!v.manual) v.lights = G.uNight.value > .25; this.mode = 'car'; this.pl.b.o.visible = false; this.au.door(); this.camYawOff = 0; this.freeT = 0; this.ui.zone(v.skin === 2 ? '택시' : v.skin === 1 ? '순찰차' : v.T.name, v.skin === 2 ? 'G 키로 영업을 시작할 수 있습니다' : '', 1); this.advance(1); }
+    v.nodeT = v.wait = v.rev = v.hold = 0; v.pedal = v.stopTimer = this.revT = this.bend = 0; v.player = 1; v.parked = 0; v.hit = 0; v.fw = v.fw || 0; v.fuel = v.fuel ?? .45 + Math.random() * .5; if (!v.manual) v.lights = G.uNight.value > .25; this.mode = 'car'; this.pl.b.o.visible = false; this.au.door(); this.camYawOff = 0; this.freeT = 0; this.ui.zone(v.skin === 2 ? '택시' : v.skin === 1 ? '순찰차' : v.T.name, v.skin === 2 ? 'G 키로 영업을 시작할 수 있습니다' : '', 1); this.advance(1); }
   /** the car being driven becomes one more parked car, whatever the reason */
   leaveCar() { const v = this.car; if (!v) return; v.player = 0; v.parked = 1; v.vx = v.vz = 0; v.fw = v.sp = v.brake = 0; v.lights = false; v.blink = 0; this.traffic.parked.push(v); this.traffic.idx(v); this.car = null; this.mode = 'foot'; this.pl.b.o.visible = true; }
   /** wedged between things: back to the nearest pavement, car and all */
@@ -206,7 +210,35 @@ export class Game {
   snapCam() { this.camSnap = 1; if (this.mode === 'foot') this.cy = this.pl.yaw; }
   camera(dt) { const c = this.cam; if (this.free) { const I = this.input(), s = Math.sin(this.cy), k = Math.cos(this.cy), sp = (this.keys.ShiftLeft ? 34 : 8) * dt, up = (this.keys.KeyE ? 1 : 0) - (this.keys.KeyQ ? 1 : 0); const ix = I.fx || 0, iz = I.fz || 0; this.fp.x += (s * iz - k * ix) * sp; this.fp.z += (k * iz + s * ix) * sp; this.fp.y += (up - Math.sin(this.cp) * iz) * sp; { const o = this.focus(), dx = this.fp.x - o.x, dz = this.fp.z - o.z, dy = this.fp.y - o.y, l = Math.hypot(dx, dy, dz), R = this.story.run ? 14 : 90; if (l > R) { this.fp.x = o.x + dx * R / l; this.fp.y = o.y + dy * R / l; this.fp.z = o.z + dz * R / l; } } this.fp.y = Math.max(heightAt(this.fp.x, this.fp.z) + .4, this.fp.y); c.position.copy(this.fp); c.lookAt(this.fp.x + s * Math.cos(this.cp), this.fp.y - Math.sin(this.cp), this.fp.z + k * Math.cos(this.cp)); return; }
     if (this.cine) { const C = this.cine; c.position.set(...C.p); const g = heightAt(C.p[0], C.p[2]) + .4; if (c.position.y < g) c.position.y = g; c.lookAt(...C.t); if (Math.abs(c.fov - C.f) > .01) { c.fov = this.fov = C.f; c.updateProjectionMatrix(); } if (this.ckp) this.ckp.visible = false; if (this.mode === 'foot') this.pl.b.o.visible = true; this.camSnap = 1; return; }
-    let tx, ty, tz, dist, h, fov = 58, first = false; const v = this.car; if (this.mode === 'car') { const sp = Math.abs(v.fw), back = (this.revT = v.fw < -2 ? (this.revT || 0) + dt : 0) > .45; this.freeT -= dt; if (this.freeT <= 0 && sp > 1.2) { const ty2 = v.yaw + (back ? Math.PI : 0); this.cy += angDiff(this.cy, ty2 + (v.w || 0) * -.10) * (1 - Math.exp(-dt * (1.6 + sp * .10))); this.cp = lerp(this.cp, .17, 1 - Math.exp(-dt * 1.6)); } tx = v.x; ty = v.y; tz = v.z; h = v.T.kind === 3 ? 2.7 : v.T.kind === 2 ? 1.85 : 1.35; dist = [6.0, 8.6, 0][this.view] * (v.T.L / 2.4) ** .8; fov = 58 + clamp(sp / 45) * 17; first = this.view === 2; if (first) { h = v.T.kind === 3 ? 2.0 : v.T.kind === 0 ? 1.18 : 1.42; } } else if (this.mode === 'bus') {
+    const calm=this.motionPref?.matches;
+    let tx, ty, tz, dist, h, fov=58, first=false, aim=0, roll=0;
+    const v=this.car;
+    if (this.mode === 'car') {
+      const sp=Math.abs(v.fw), pace=sstep(2,30,sp);
+      first=this.view===2;
+      if (v.fw < -1.6) this.revT=(this.revT||0)+dt;
+      else if (v.fw>-.3) this.revT=0;
+      const back=this.revT>.42;
+      this.freeT=(this.freeT||0)-dt;
+      const follow=this.freeT<=0;
+      // Look through the bend rather than swinging the entire boom on every input.
+      const curve=follow && !first ? clamp((v.w||0)*v.fw/11,-1,1) : 0;
+      this.bend=lerp(this.bend||0,curve,this.camSnap?1:1-Math.exp(-dt*6));
+      if (follow && sp>1.2) {
+        const heading=v.yaw+(back?Math.PI:0);
+        this.cy+=angDiff(this.cy,heading)*(1-Math.exp(-dt*(2.6+sp*.11)));
+        const grade=clamp((v.vy||0)/Math.max(5,sp),-.16,.16);
+        const pitch=first ? .17 : .17-grade*.60+.03*(v.brake||0)*pace;
+        this.cp=lerp(this.cp,pitch,1-Math.exp(-dt*2.6));
+      }
+      aim=.92*this.bend;
+      roll=calm ? 0 : -.017*this.bend;
+      tx=v.x; ty=v.y; tz=v.z;
+      h=v.T.kind===3?2.7:v.T.kind===2?1.85:1.35;
+      dist=[6,8.6,0][this.view]*(v.T.L/2.4)**.8+.72*pace;
+      fov=58+clamp(sp/45)*(calm?4:17);
+      if (first) h=v.T.kind===3?2:v.T.kind===0?1.18:1.42;
+    } else if (this.mode === 'bus') {
       const bus=this.transit.rider.run.vehicle;
       tx=bus.x; ty=bus.y; tz=bus.z; first=this.view===2;
       h=first?2.02:2.3; dist=[13,18,0][this.view];
@@ -214,7 +246,7 @@ export class Game {
       if(this.freeT<=0) this.cy+=angDiff(this.cy,bus.yaw)*(1-Math.exp(-dt*3.4));
     } else if (this.mode === 'train') { const o = this.train.cars[2]; tx = o.position.x; ty = o.position.y + 2; tz = o.position.z; h = 1.5; dist = 19; first = this.view === 2; if (first) { h = .4; } fov = 62; } else { const p = this.pl; tx = p.x; ty = p.y; tz = p.z; h = this.mode === 'sit' ? 1.15 : 1.52; dist = [3.5, 5.6, 0][this.view]; first = this.view === 2; if (this.mode === 'foot') {
         const stride = sstep(2.2,6.4,p.sp);
-        fov += stride*5;
+        if(!calm) fov += stride*5;
         if (!first) {
           dist += stride*.24;
           // Keep the runner framed through acceleration without steering the camera.
@@ -223,8 +255,83 @@ export class Game {
       } }
     const s = Math.sin(this.cy), k = Math.cos(this.cy), cp = Math.cos(this.cp), sp2 = Math.sin(this.cp); const T = this.camT, kf = this.camSnap ? 1 : 1 - Math.exp(-dt * (this.mode === 'car' ? 22 : 16)); T.x = lerp(T.x, tx, kf); T.z = lerp(T.z, tz, kf); T.y = lerp(T.y, ty + h, this.camSnap ? 1 : 1 - Math.exp(-dt * 11)); if (this.mode === 'car') { T.x = tx; T.z = tz; }
     if (this.ckp) this.ckp.visible = false; if (first) { this.pl.b.o.visible = false; const ox = this.mode === 'car' ? .35 : 0, y = this.mode === 'car' ? v.yaw : this.cy, sx = Math.sin(y), sk = Math.cos(y), f = this.mode === 'car' ? (v.T.kind === 3 ? 4.9 : v.T.kind === 2 ? 2.25 : .95) : .1; c.position.set(T.x + sx * f + sk * ox, T.y + .06, T.z + sk * f - sx * ox); if (this.mode === 'car' && v.T.kind < 3) { const C = this.cockpit(v); C.visible = true; C.position.copy(c.position); C.quaternion.copy(v.q); C.children[0].position.x = C.hd.position.x = -.36; C.wh.rotation.set(-.42, 0, -(v.steer || 0) * 3.2); } c.lookAt(c.position.x + s * cp, c.position.y - sp2 + .1, c.position.z + k * cp); }
-    else { if (this.mode === 'foot') this.pl.b.o.visible = true; const side = this.mode === 'foot' ? .42 : 0, px = T.x - k * side, pz = T.z + s * side; let D = dist; const wl = []; if (this.mode === 'foot') W.near(W.solids, px, pz, o => { if ((o.kind === 'wall' || o.kind === 'guard') && !o.off && Math.abs(o.x - px) < dist + 1 && Math.abs(o.z - pz) < dist + 1) wl.push(o); }); const st = Math.max(8, Math.ceil(dist / .35)); for (let i = 1; i <= st; i++) { const d = i / st * dist, x = px - s * cp * d, z = pz - k * cp * d, y = T.y + sp2 * d; let hit = y < heightAt(x, z) + .28 && !(riverD(x, z) < 0); if (!hit) for (const b of W.cellOf(W.bg, x, z)) if (y < (b.top || b.y + (b.h || 6)) + .5 && y > b.lo - 1 && x > b.bb[0] - .3 && x < b.bb[2] + .3 && z > b.bb[1] - .3 && z < b.bb[3] + .3 && polyD(b.p, x, z) < .26) { hit = true; break; } if (!hit) for (const o of wl) { const a = x - o.x, b = z - o.z; if (a * a + b * b < (o.r + .12) ** 2) { const y0 = o.y0 ?? heightAt(o.x, o.z); if (y < (o.y1 ?? y0 + o.h) + .1 && y > y0 - .5) { hit = true; break; } } } if (!hit && this.mode === 'foot') for (const v of this.near || []) { const dx = x - v.x, dz = z - v.z; if (dx * dx + dz * dz > 40) continue; const S = Math.sin(v.yaw), C = Math.cos(v.yaw); if (Math.abs(dx * C - dz * S) < v.T.W + .2 && Math.abs(dx * S + dz * C) < v.T.L + .2 && y < v.y + (v.T.kind === 3 ? 3.4 : v.T.kind ? 2.1 : 1.75)) { hit = true; break; } } if (hit) { D = Math.max(this.mode === 'car' ? Math.min(dist, v.T.L * .55) : .7, d - dist / st * 1.2); break; } } this.camD = this.camSnap ? D : D < (this.camD || D) ? lerp(this.camD, D, 1 - Math.exp(-dt * 24)) : lerp(this.camD || D, D, 1 - Math.exp(-dt * 3.2)); const d = this.camD; c.position.set(px - s * cp * d, T.y + sp2 * d, pz - k * cp * d); const g = Math.max(heightAt(c.position.x, c.position.z), groundAt(c.position.x, c.position.z, T.y - .4)) + .3; if (c.position.y < g && riverD(c.position.x, c.position.z) > 0) c.position.y = g; if (d < 1.1 && this.mode === 'foot') this.pl.b.o.visible = false; c.lookAt(px + s * 2, T.y + (this.mode === 'car' ? .12 : 0) - Math.tan(this.cp) * 2, pz + k * 2); }
-    this.shake = Math.max(0, this.shake - dt * 2.4); if (this.shake > 0) { const a = this.shake * this.shake * .10; c.position.x += (Math.random() - .5) * a; c.position.y += (Math.random() - .5) * a; c.rotation.z += (Math.random() - .5) * a * .25; } this.fov = lerp(this.fov || fov, fov, 1 - Math.exp(-dt * 4)); if (Math.abs(c.fov - this.fov) > .02) { c.fov = this.fov; c.updateProjectionMatrix(); } this.camSnap = 0; }
+    else {
+      const foot=this.mode==='foot', walls=[];
+      if (foot || this.mode==='car') W.near(W.solids,T.x,T.z,o=>{
+        if ((o.kind==='wall'||o.kind==='guard') && !o.off &&
+            Math.abs(o.x-T.x)<dist+1 && Math.abs(o.z-T.z)<dist+1) walls.push(o);
+      });
+      const blocked=(x,y,z)=>{
+        if (y<heightAt(x,z)+.28 && riverD(x,z)>=0) return true;
+        for (const b of W.cellOf(W.bg,x,z)) {
+          if (y<(b.top||b.y+(b.h||6))+.5 && y>b.lo-1 &&
+              x>b.bb[0]-.3 && x<b.bb[2]+.3 && z>b.bb[1]-.3 && z<b.bb[3]+.3 &&
+              polyD(b.p,x,z)<.26) return true;
+        }
+        for (const o of walls) {
+          if ((x-o.x)**2+(z-o.z)**2 >= (o.r+.15)**2) continue;
+          const base=o.y0??heightAt(o.x,o.z);
+          if (y<(o.y1??base+o.h)+.1 && y>base-.5) return true;
+        }
+        if (foot) for (const vehicle of this.near||[]) {
+          const dx=x-vehicle.x,dz=z-vehicle.z;
+          if (dx*dx+dz*dz>64 || y<vehicle.y-.2) continue;
+          const sn=Math.sin(vehicle.yaw),cs=Math.cos(vehicle.yaw);
+          if (Math.abs(dx*cs-dz*sn)<vehicle.T.W+.2 &&
+              Math.abs(dx*sn+dz*cs)<vehicle.T.L+.2 &&
+              y<vehicle.y+(vehicle.T.kind===3?3.4:vehicle.T.kind?2.1:1.75)) return true;
+        }
+        return false;
+      };
+      const room=foot && !blocked(T.x-k*.5,T.y,T.z+s*.5);
+      this.shoulder=room ? lerp(this.shoulder??.42,.42,1-Math.exp(-dt*6)) : 0;
+      const px=T.x-k*this.shoulder,pz=T.z+s*this.shoulder;
+      const steps=Math.max(8,Math.ceil(dist/.32));
+      const test=d=>blocked(px-s*cp*d,T.y+sp2*d,pz-k*cp*d);
+      let limit=dist;
+      for (let i=1;i<=steps;i++) {
+        let hi=dist*i/steps;
+        if (!test(hi)) continue;
+        let lo=dist*(i-1)/steps;
+        for(let j=0;j<3;j++) {
+          const mid=(lo+hi)*.5;
+          if(test(mid)) hi=mid; else lo=mid;
+        }
+        limit=Math.max(.08,lo-.04);
+        break;
+      }
+      // A hard bound on the inward stroke, a damped release past pillars.
+      if(this.camSnap || !this.camD || limit<this.camD) {
+        this.camD=limit;
+        this.releaseDelay=limit<dist-.03 ? .075 : 0;
+      } else {
+        this.releaseDelay=Math.max(0,(this.releaseDelay||0)-dt);
+        if (!this.releaseDelay) this.camD=lerp(this.camD,limit,1-Math.exp(-dt*4.3));
+      }
+      const d=this.camD;
+      c.position.set(px-s*cp*d,T.y+sp2*d,pz-k*cp*d);
+      // Raise the chase view above the roof in a tight parking space. The
+      // offset tapers away as the camera clears the rear bumper.
+      if(this.mode==='car' && d<v.T.L+1.4) {
+        const lift=(1-sstep(v.T.L*.55,v.T.L+1.4,d))*(v.T.kind===3?2.0:1.24);
+        const high=T.y+lift;
+        if(high>c.position.y && !blocked(c.position.x,high,c.position.z)) c.position.y=high;
+      }
+      const floor=Math.max(heightAt(c.position.x,c.position.z),groundAt(c.position.x,c.position.z,T.y-.4))+.3;
+      if (c.position.y<floor && riverD(c.position.x,c.position.z)>0) c.position.y=floor;
+      if (foot) this.pl.b.o.visible=d>(this.pl.b.o.visible?1.03:1.18);
+      aim*=sstep(1,5,d);
+      c.lookAt(px+s*2+k*aim,T.y+(this.mode==='car' ? .12 : 0)-Math.tan(this.cp)*2,pz+k*2-s*aim);
+      if (roll) c.rotateZ(roll);
+    }
+    this.shake=Math.max(0,this.shake-dt*2.4);
+    if(this.shake>0 && !calm) {
+      const a=Math.min(1.4,this.shake)**2*(first ? .018 : .040), t=this.shake;
+      c.translateX(Math.sin(19*t)*a);
+      c.translateY(Math.sin(26*t)*a*.7);
+      c.rotateZ(Math.sin(15*t)*a*.19);
+    }
+    this.fov = lerp(this.fov || fov, fov, 1 - Math.exp(-dt * 4)); if (Math.abs(c.fov - this.fov) > .02) { c.fov = this.fov; c.updateProjectionMatrix(); } this.camSnap = 0; }
   // ---------------------------------------------------------- frame
   /** driving through a child-protection zone: a word on the way in, and a camera that means it. No police, only a letter. */
   childZone(dt) { const v = this.car; this.zc = Math.max(0, (this.zc || 0) - dt); if (!v || !W.zoneAt) { this.zin = -1; return; } const k = W.zoneAt(v.x, v.z); if (k !== this.zin) { if (k >= 0 && !(this.zs > 0)) { this.zs = 45; if (!this.story.run) this.ui.say('어린이보호구역입니다. 시속 30km 이하로 서행하세요.'); } this.zin = k; } this.zs = Math.max(0, (this.zs || 0) - dt);
@@ -232,14 +339,54 @@ export class Game {
   update(dt) { { const F = this.focus(), L = this.lastF; if (L && this.mode !== 'train' && (Math.hypot(F.x - L[0], F.z - L[1]) > 45 || Math.abs(((this.sky.hour - L[2]) % 24 + 36) % 24 - 12) > .4)) this.refill(); else this.lastF = [F.x, F.z, this.sky.hour]; } this.childZone(dt);
     this.t += dt; this.transit.update(this,dt); const I = this.input(), p = this.pl, tr = this.traffic; this.jumpTap = 0; this.wave = Math.max(0, (this.wave || 0) - dt); this.talkT = Math.max(0, (this.talkT || 0) - dt); this.hurtT = Math.max(0, (this.hurtT || 0) - dt * 1.3); const near = tr.near(this.focus().x, this.focus().z, 400); this.near = near;
     this.train.update(dt); const T = this.train; if (T.arrive) { T.arrive = 0; } if (T.depart) { T.depart = 0; this.au.trainHorn(clamp(1.2 - Math.hypot(T.cars[0].position.x - this.cam.position.x, T.cars[0].position.z - this.cam.position.z) / 600)); }
-    if (this.mode === 'foot') { const solid = [...near.filter(v => Math.hypot(v.x - p.x, v.z - p.z) < 14), ...tr.cars, ...this.movers, ...this.cop]; p.update(dt, I, this.cy, solid, (e, v) => { if (e === 'step') { const L = landAt(p.x, p.z), rd = roadD(p.x, p.z); this.au.step(p.wade ? 'water' : G.uSnow.value > .4 && rd > 0 ? 'snow' : rd > 2.6 && urbanAt(p.x, p.z) < .25 ? 'grass' : 'hard'); if (p.wade) for (let k = 0; k < 4; k++) this.puff(p.x, p.y + .3, p.z, { vy: 1.6, g: 6, l: .4, r: .06, a: .6, s: 2 }); else if (p.sp > 4 && G.uWet.value < .3) this.puff(p.x, p.y + .05, p.z, { k: 2, l: .5, r: .14, a: .10, vy: .2 }); } else if (e === 'jump') this.au.step('grass'); else if (e === 'land') this.au.step('hard'); else if (e === 'fall') { this.au.hit(6); this.shake = .8; p.tumble(p.vx, -1, p.vz, 1.6); this.hurt((v - 9) * 9); } });
+    if (this.mode === 'foot') { let landed=false; const solid = [...near.filter(v => Math.hypot(v.x - p.x, v.z - p.z) < 14), ...tr.cars, ...this.movers, ...this.cop]; p.update(dt, I, this.cy, solid, (e, v) => { if (e === 'step') { const rd=roadD(p.x,p.z);
+        if(!p.wade && (G.uSnow.value>.26 && rd>-.15 || G.uWet.value>=.42)) {
+          const gait=p.b.g;
+          const f=gait.ft[gait.support===1?'l':'r'];
+          this.prints ||= new Footprints(this.scene);
+          this.prints.plant(f,gait.support,p.b.k,rd);
+        }
+        this.au.step(p.wade ? 'water' : G.uSnow.value > .4 && rd > 0 ? 'snow' : rd > 2.6 && urbanAt(p.x, p.z) < .25 ? 'grass' : 'hard'); if (p.wade) for (let k = 0; k < 4; k++) this.puff(p.x, p.y + .3, p.z, { vy: 1.6, g: 6, l: .4, r: .06, a: .6, s: 2 }); else if (p.sp > 4 && G.uWet.value < .3 && G.uSnow.value < .32) this.puff(p.x, p.y + .05, p.z, { k: 2, l: .5, r: .14, a: .10, vy: .2 }); } else if (e === 'jump') this.au.step('grass'); else if (e === 'land') landed=true; else if (e === 'fall') { this.au.hit(6); this.shake = .8; p.tumble(p.vx, -1, p.vz, 1.6); this.hurt((v - 9) * 9); } });
+      if (landed && p.ground && !p.down) {
+        const rd=roadD(p.x,p.z);
+        const snowy=G.uSnow.value>.26 && rd>-.15;
+        this.au.step(p.wade?'water':snowy?'snow':'hard');
+        if(!p.wade && (snowy || G.uWet.value>=.42)) {
+          this.prints ||= new Footprints(this.scene);
+          const feet=p.b.g.ft;
+          this.prints.plant(feet.l,1,p.b.k,rd);
+          this.prints.plant(feet.r,-1,p.b.k,rd);
+        }
+        if(p.wade || snowy || G.uWet.value>.55) {
+          for(let i=0;i<5;i++) this.puff(p.x,p.y+.08,p.z,
+            {vy:.75+p.impact*.65,g:5,l:.34,r:snowy ? .11 : .055,a:.26,s:2.2});
+        }
+      }
       if (!p.down) for (const c of [...tr.cars, ...this.movers, ...this.cop]) { if (c.sp < 4.5) continue; const dx = p.x - c.x, dz = p.z - c.z, s = Math.sin(c.yaw), k = Math.cos(c.yaw), f = dx * s + dz * k, l = dx * k - dz * s; if (Math.abs(l) < c.T.W + .4 && Math.abs(f) < c.T.L + .5 && this.t - (this.lastHit || -9) > 1.2) { this.lastHit = this.t; this.hurt(c.sp * 2.6); this.au.hit(c.sp); this.shake = 1.2; p.tumble(c.vx * .95 + k * Math.sign(l) * 1.8, Math.min(4.6, 1 + c.sp * .16), c.vz * .95 - s * Math.sign(l) * 1.8); } } if (T.hitTest(p.x, p.z, p.y)) this.hurt(100); }
     else if (this.mode === 'sit') { p.b.o.visible = true; p.b.o.position.set(this.seat.x + Math.sin(this.seat.yaw) * -.10, p.b.sitOn(this.seat), this.seat.z + Math.cos(this.seat.yaw) * -.10); p.b.o.rotation.y = this.seat.yaw; p.b.pose(dt, { sp: 0, sit: 1 }); this.hp = Math.min(100, this.hp + dt * 4); if (I.x || I.z) { this.mode = 'foot'; p.tp(this.seat.x + Math.sin(this.seat.yaw) * .8, this.seat.z + Math.cos(this.seat.yaw) * .8, this.seat.yaw); } }
-    else if (this.mode === 'car') { const v = this.car; if (!v.manual) v.lights = G.uNight.value > .25 || G.uFogD.value.x > .0012; if (v.fuel <= 0) I.gas = 0; if (v.hp <= 0) { I.gas *= .25; if (Math.random() < dt * 22) this.puff(v.x + Math.sin(v.yaw) * 1.8, v.y + .9, v.z + Math.cos(v.yaw) * 1.8, { vy: 1.6, l: 1.8, r: .7, a: .42 }); } v.fuel = Math.max(0, v.fuel - dt * (I.gas * .0009 + .00004)); if (v.fuel > 0) this.nofuel = 0; if (v.fuel === 0 && !this.nofuel) { this.nofuel = 1; this.ui.say('기름이 떨어졌습니다. 가까운 주유소를 찾거나 다른 차로 갈아타세요.'); } drive(v, I, dt, [...tr.cars, ...near, ...this.movers, ...this.cop], (F, k, o) => { if (this.t - (this.lh || -9) >= .16) { if (o && this.story.onHit) this.story.onHit(o, F); else if (!o && this.story.onWall) this.story.onWall(F); } if (this.t - (this.lh || -9) < .16) return; this.lh = this.t; if (F > 1.6) { this.au.hit(F); this.shake = Math.max(this.shake, clamp(F / 11, 0, 1.4)); v.hp = Math.max(0, v.hp - Math.max(0, F - 4) * 1.15); if (F > 11) this.hurt((F - 11) * 2.2); for (let i = 0; i < Math.min(12, F * 1.3); i++) this.puff(v.x + Math.sin(v.yaw) * 2.1, v.y + .5, v.z + Math.cos(v.yaw) * 2.1, { k: 1, vy: 1 + Math.random() * 3, g: 9, l: .45, r: .035, a: 1, s: 7 }); } if (k === 'car' && o) { if (o.parked && F > 2) { o.parkedHit = 2; this.loose = this.loose || new Set(); this.loose.add(o); } if (F > (o.parked ? 8 : 5.5) && !o.skin1) this.crime(o.skin === 1 ? 1.4 : .35, '접촉 사고 뒤 도주'); } }); p.x = v.x; p.z = v.z; p.y = v.y; p.vx = v.vx; p.vz = v.vz; p.sp = v.sp; const s = Math.sin(v.yaw), k = Math.cos(v.yaw), sl = clamp((v.slip - 1.6) / 6) * (roadD(v.x, v.z) < .3 ? 1 : 0), br = v.brake > .5 && Math.abs(v.fw) > 7 ? .4 : 0, al = v.y < v.gy + .1 ? Math.max(sl, br) * .55 * (1 - G.uSnow.value * .5) : 0; [1, -1].forEach((e, i) => { const x = v.x - s * v.T.wb / 2 + k * e * v.T.tr / 2, z = v.z - k * v.T.wb / 2 - s * e * v.T.tr / 2; this.skidMark(i, x, z, v.vx / (v.sp || 1), v.vz / (v.sp || 1), al); if (al > .15 && Math.random() < dt * 50) this.puff(x, v.y + .15, z, { l: 1.1, r: .5, a: .20 * al * 2, vy: .7 }); if (roadD(x, z) > .6 && Math.abs(v.fw) > 5 && Math.random() < dt * 26) this.puff(x, v.y + .1, z, { k: 2, l: 1.1, r: .5, a: .20, vy: .8 }); }); if (riverD(v.x, v.z) < 0 && roadD(v.x, v.z) > 1 && v.sp > 2 && Math.random() < dt * 40) this.puff(v.x, v.y + .4, v.z, { vy: 3, g: 7, l: .7, r: .14, a: .5, s: 5 }); if (T.hitTest(v.x, v.z, v.y)) { v.hp = 0; this.hurt(100); this.au.hit(20); } }
+    else if (this.mode === 'car') { const v = this.car; if (!v.manual) v.lights = G.uNight.value > .25 || G.uFogD.value.x > .0012; if (v.fuel <= 0) I.gas = 0; if (v.hp <= 0) { I.gas *= .25; if (Math.random() < dt * 22) this.puff(v.x + Math.sin(v.yaw) * 1.8, v.y + .9, v.z + Math.cos(v.yaw) * 1.8, { vy: 1.6, l: 1.8, r: .7, a: .42 }); } v.fuel = Math.max(0, v.fuel - dt * (I.gas * .0009 + .00004)); if (v.fuel > 0) this.nofuel = 0; if (v.fuel === 0 && !this.nofuel) { this.nofuel = 1; this.ui.say('기름이 떨어졌습니다. 가까운 주유소를 찾거나 다른 차로 갈아타세요.'); } drive(v, I, dt, [...tr.cars, ...near, ...this.movers, ...this.cop], (F, k, o) => { if (this.t - (this.lh || -9) >= .16) { if (o && this.story.onHit) this.story.onHit(o, F); else if (!o && this.story.onWall) this.story.onWall(F); } if (this.t - (this.lh || -9) < .16) return; this.lh = this.t; if (F > 1.6) { this.au.hit(F); this.shake = Math.max(this.shake, clamp(F / 11, 0, 1.4)); v.hp = Math.max(0, v.hp - Math.max(0, F - 4) * 1.15); if (F > 11) this.hurt((F - 11) * 2.2); for (let i = 0; i < Math.min(12, F * 1.3); i++) this.puff(v.x + Math.sin(v.yaw) * 2.1, v.y + .5, v.z + Math.cos(v.yaw) * 2.1, { k: 1, vy: 1 + Math.random() * 3, g: 9, l: .45, r: .035, a: 1, s: 7 }); } if (k === 'car' && o) { if (o.parked && F > 2) { o.parkedHit = 2; this.loose = this.loose || new Set(); this.loose.add(o); } if (F > (o.parked ? 8 : 5.5) && !o.skin1) this.crime(o.skin === 1 ? 1.4 : .35, '접촉 사고 뒤 도주'); } }); p.x = v.x; p.z = v.z; p.y = v.y; p.vx = v.vx; p.vz = v.vz; p.sp = v.sp; const s = Math.sin(v.yaw), k = Math.cos(v.yaw), sl = clamp((v.slip - 1.6) / 6) * (roadD(v.x, v.z) < .3 ? 1 : 0), br = v.brake > .5 && Math.abs(v.fw) > 7 ? .4 : 0, wet=G.uWet.value, snow=G.uSnow.value;
+      const down=v.y<v.gy+.12, rear=v.T.wbz?.[1]??-v.T.wb/2;
+      const spray=sstep(.4,.96,wet)*sstep(4,19,v.sp);
+      const al=down?Math.max(sl,br)*.55*(1-snow*.5)*(1-.63*wet):0;
+      for (let i=0;i<2;i++) {
+        const u=(i?-1:1)*v.T.tr/2;
+        const x=v.x+s*rear+k*u,z=v.z+k*rear-s*u;
+        this.skidMark(i,x,z,v.vx/(v.sp||1),v.vz/(v.sp||1),al);
+        if (!down) continue;
+        if (spray>.02 && Math.random()<dt*28) {
+          this.puff(x,v.y+.095,z,{l:.24+spray*.30,r:.18+.24*spray,a:.19*spray,vy:.7+spray,g:2,s:1.9});
+        } else if(al>.15 && Math.random()<dt*38) {
+          this.puff(x,v.y+.15,z,{l:1.1,r:.5,a:.40*al,vy:.7});
+        }
+        if(wet<.4 && snow<.32 && v.sp>5 && Math.random()<dt*24 && roadD(x,z)>.6)
+          this.puff(x,v.y+.1,z,{k:2,l:1.1,r:.5,a:.20,vy:.8});
+      }
+      if (riverD(v.x, v.z) < 0 && roadD(v.x, v.z) > 1 && v.sp > 2 && Math.random() < dt * 40) this.puff(v.x, v.y + .4, v.z, { vy: 3, g: 7, l: .7, r: .14, a: .5, s: 5 }); if (T.hitTest(v.x, v.z, v.y)) { v.hp = 0; this.hurt(100); this.au.hit(20); } }
     if (this.loose) for (const o of this.loose) { drive(o, { steer: 0, gas: 0, brake: .6, hand: 1 }, dt, near.filter(q => q !== o && Math.hypot(q.x - o.x, q.z - o.z) < 8)); o.parkedHit -= dt; if (o.parkedHit < 0 && o.sp < .3) { this.loose.delete(o); this.traffic.unidx(o); this.traffic.parked.push(o); this.traffic.idx(o); o.brake = 0; } }
     tr.hour = this.crowd.hour = this.sky.hour; tr.calm = !!this.story.tn; p.inCar = this.mode !== 'foot' && this.mode !== 'sit';
     tr.update(dt, { x: p.x, z: p.z, vx: p.vx, vz: p.vz, inCar: p.inCar, cars: [...(this.car ? [this.car] : []), ...this.movers, ...this.cop] }, this.crowd.p); for (const c of tr.cars) if (c.honk) { if (Math.hypot(c.x - p.x, c.z - p.z) < 60) this.au.horn(.9 + c.id * .25); c.honk = 0; } this.crowd.update(dt, p, [...tr.cars.filter(c => Math.hypot(c.x - p.x, c.z - p.z) < 130), ...near.filter(c => Math.hypot(c.x - p.x, c.z - p.z) < 70), ...(this.car ? [this.car] : []), ...this.movers, ...this.cop], this.cam); this.crowd.feet.update(p.x, p.z); for (const n of this.crowd.p) { if (n.hitBy) { const c = n.hitBy; n.hitBy = null; if (c === this.car) { this.crime(1.15, '보행자 사고'); this.au.hit(n.hitSp * .6); } n.say = '아이고!'; n.sayT = 2; } }
     { const L = this.car ? [this.car] : [{ x: p.x, y: p.y, z: p.z, yaw: p.yaw, vx: p.vx, vz: p.vz, hw: .28, hl: .28 }]; for (const c of [...tr.cars, ...this.movers, ...this.cop]) if (Math.hypot(c.x - p.x, c.z - p.z) < 90) L.push(c); for (const c of L) if (c.T) { c.hw = c.T.W; c.hl = c.T.L; } for (const c of near) if (Math.hypot(c.x - p.x, c.z - p.z) < 13 && !(this.loose && this.loose.has(c))) L.push(c); this.props.step(dt, L, p.x, p.z); if (this.car) { const v = this.car; p.x = v.x; p.z = v.z; p.y = v.y; p.vx = v.vx; p.vz = v.vz; p.sp = v.sp; } if (this.car && this.car.righted) { this.car.righted = 0; this.ui.say('지나던 사람들이 차를 바로 세워 주었습니다.'); } }
+    this.prints?.tick(dt);
     this.ownLights(); this.police(dt); this.jobs(dt); this.story.update(dt, I); if (this.map.tick(dt, p.x, p.z, !!this.car || this.mode==='bus') === 'arrive') { const wl = this.map.way && this.map.way.label; this.map.clearWay(); if (!this.story.cur || wl !== this.story.who) this.ui.say('목적지에 도착했습니다.'); this.au.ok(); }
     this.lm.forEach((o, i) => { const l = this.lamps[i], got = this.lampGot.has(i); o.visible = !got && Math.hypot(l.x - p.x, l.z - p.z) < 170; if (!o.visible) return; o.rotation.y += dt * 1.4; o.position.y = l.y + .55 + Math.sin(this.t * 2 + i) * .10; if (Math.hypot(l.x - p.x, l.z - p.z) < 1.7 && Math.abs(l.y - p.y) < 3) { this.lampGot.add(i); this.money += 3000; this.au.great(); this.ui.toast('광부의 안전등', `${this.lampGot.size} / 20   +3,000원`); this.save(); } }); this.stepParts(dt); this.sv = (this.sv || 12) - dt; if (this.sv < 0) { this.sv = 12; this.save(); } this.zones(dt, p); this.stuck(dt, I);
     const x = p.x, z = p.z, rv = riverD(x, z), pd = pondD(x, z), fl = this.lmk.fall ? Math.hypot(this.lmk.fall[0] - x, this.lmk.fall[2] - z) : 99; let td = 1e9; for (const o of T.cars) if (o.visible) td = Math.min(td, Math.hypot(o.position.x - x, o.position.z - z)); const X = W.xing; if (X && W.trainNear && Math.hypot(X.x - x, X.z - z) < 120 && (this.bl = (this.bl || 0) - dt) < 0) { this.bl = .42; this.au.bell(); } this.au.update({ dt, car: this.car, gas: this.car ? I.gas : 0, view: this.view === 2, air: this.car && this.car.y > this.car.gy + .1, wind: G.uWind.value, high: clamp((p.y - 120) / 250), water: Math.max(clamp(1 - Math.max(0, rv) / 26) * .8, clamp(1 - Math.max(0, pd) / 18) * .5, clamp(1 - fl / 60) * 1.8), rain: this.sky.w.rain, train: clamp(1 - td / 130) * clamp(T.v / 12), urban: urbanAt(x, z), day: G.uNight.value < .4, trees: clamp(landAt(x, z)[0] + .3), winter: this.sky.season === 'winter' }); }

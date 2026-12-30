@@ -7,6 +7,27 @@ import { W, groundAt, heightAt, roadD, railD, riverD } from './world.js';
 const g0 = 9.81, X = new V3(), Y = new V3(), Z = new V3(), C = new V3(), V = new V3(), O = new V3(), F = new V3(), T = new V3(), r = new V3(), P = new V3(), vc = new V3(), dF = new V3(), dS = new V3(), N = new V3(), f1 = new V3(), dq = new THREE.Quaternion(), iq = new THREE.Quaternion(), tl = new V3();
 
 // Both physics paths use the same road wheel angle in radians.
+// Shared by the native and JS solvers. The reverse delay only applies after
+// braking a moving car. Releasing and tapping again selects reverse directly.
+export function pedals(v, inp, fw, off, dt) {
+  const t=v.T, gas=clamp(inp.gas||0), brake=clamp(inp.brake||0);
+  const tune=v.tune||1;
+  if (!brake) v.stopTimer=0;
+  else if (fw>.35 || gas || inp.hand) v.stopTimer=.34;
+  else v.stopTimer=Math.max(0,(v.stopTimer||0)-dt);
+  const reversing=brake && !v.stopTimer && !gas && !inp.hand;
+  const target=reversing ? -brake : brake ? 0 : gas;
+  if (v.pedal*target<0) v.pedal=0;
+  // Remove thrust immediately on lift, smooth initial torque at low speed.
+  v.pedal=target ? lerp(v.pedal||0,target,1-Math.exp(-dt*(reversing?9:13))) : 0;
+  if (brake && !reversing) return {acc:0,bra:12.5*brake};
+  if (gas && fw<-.45) return {acc:0,bra:12*gas};
+  if (!target) return {acc:0,bra:Math.abs(fw)<.7?6:0};
+  if (reversing) return {acc:t.acc*.55*v.pedal*(1-clamp(-fw/10)),bra:0};
+  const fraction=clamp(fw/(t.top*(1+(tune-1)*.5)));
+  return {acc:t.acc*tune*v.pedal*(1-fraction*fraction)*(1-off*.45)*(inp.boost?1.35:1),bra:0};
+}
+
 export function steerWheel(angle, inp, speed, dt) {
   const stick = clamp(inp.steer || 0, -1, 1);
   const fast = sstep(4,24,speed);
@@ -28,8 +49,8 @@ function simCarJS(v, inp, dt, others, onHit, pairs) {
   const n = clamp(Math.ceil(dt * 125), 1, 8), h = dt / n, inv = 1 / h; O.set(v.x, v.p.y, v.z); X.set(1, 0, 0).applyQuaternion(v.q); Y.set(0, 1, 0).applyQuaternion(v.q); Z.set(0, 0, 1).applyQuaternion(v.q); C.copy(O).addScaledVector(Y, R.hc); V.set(v.vx, v.vy || 0, v.vz);
   let fw = V.x * Z.x + V.y * Z.y + V.z * Z.z; const sf = Math.abs(fw), wet = G.uWet.value * .22 + G.uSnow.value * .40, off = roadD(v.x, v.z) > 1 ? .28 : 0, mu0 = 1.12 * (1 - wet - off * .4) * (v.gripK || 1);
   v.steer = steerWheel(v.steer || 0, inp, sf, dt);
-  const thr = inp.gas || 0, brk = inp.brake || 0, tune = v.tune || 1, hold = !thr && !brk && sf < .7, rev = brk > 0 && fw < .6; let acc = 0, bra = 0; if (thr > 0) { if (fw < -1) bra = 12 * thr; else acc = t.acc * tune * thr * (1 - Math.pow(clamp(fw / (t.top * (1 + (tune - 1) * .5)), 0, 1), 2)) * (1 - off * .45) * (inp.boost ? 1.35 : 1); } if (rev) acc = -t.acc * .55 * brk * (1 - clamp(-fw / 10, 0, 1)); else if (brk > 0) bra = Math.max(bra, 12.5 * brk); if (hold) bra = 6;
-  v.brake = lerp(v.brake || 0, brk > 0 && fw > .3 || inp.hand ? 1 : 0, 1 - Math.exp(-dt * 30)); const Fd = acc * R.m, Fb = bra * R.m, vol0 = V.length(); let contact = 0, hitI = 0, slipMax = 0, gy = 0;
+  const {acc,bra} = pedals(v,inp,fw,off,dt);
+  v.brake = lerp(v.brake || 0, bra > 0 && (inp.gas || inp.brake) || inp.hand ? 1 : 0, 1 - Math.exp(-dt * 30)); const Fd = acc * R.m, Fb = bra * R.m, vol0 = V.length(); let contact = 0, hitI = 0, slipMax = 0, gy = 0;
   for (let s = 0; s < n; s++) {
     F.set(0, -g0 * R.m, 0); T.set(0, 0, 0); const gh = [0, 0, 0, 0], cx = v.cp; let nc = 0; if (Math.abs(Y.y) > .2) for (let i = 0; i < 4; i++) { const f = i < 2 ? 0 : 1, sd = i & 1 ? 1 : -1; P.copy(O).addScaledVector(X, sd * R.ht).addScaledVector(Z, R.w[f]); gh[i] = groundAt(P.x, P.z, P.y + .75); const pen = (gh[i] - P.y) * Y.y; cx[i] = Y.y > .2 ? R.x0 + pen : 0; if (cx[i] > 0) nc++; } else { for (let i = 0; i < 4; i++) { gh[i] = heightAt(O.x, O.z); cx[i] = 0; } }
     // a kerb or bank too tall for the springs lifts the whole car instead of swallowing it
@@ -66,8 +87,8 @@ export function simCar(v, inp, dt, others, onHit) {
 /** once a frame: what the pedals ask for, and the cars close enough to be hit are woken with their brakes on */
 function pre(c, dt) { const v = this, t = v.T, R = c.rig, inp = v.sinp; v.p.set(v.x, v.p.y, v.z); Z.set(0, 0, 1).applyQuaternion(v.q); let fw = v.vx * Z.x + (v.vy || 0) * Z.y + v.vz * Z.z; const sf = Math.abs(fw), wet = G.uWet.value * .22 + G.uSnow.value * .40, off = roadD(v.x, v.z) > 1 ? .28 : 0, mu0 = 1.12 * (1 - wet - off * .4) * (v.gripK || 1);
   v.steer = steerWheel(v.steer || 0, inp, sf, dt);
-  const thr = inp.gas || 0, brk = inp.brake || 0, tune = v.tune || 1, hold = !thr && !brk && sf < .7, rev = brk > 0 && fw < .6; let acc = 0, bra = 0; if (thr > 0) { if (fw < -1) bra = 12 * thr; else acc = t.acc * tune * thr * (1 - Math.pow(clamp(fw / (t.top * (1 + (tune - 1) * .5)), 0, 1), 2)) * (1 - off * .45) * (inp.boost ? 1.35 : 1); } if (rev) acc = -t.acc * .55 * brk * (1 - clamp(-fw / 10, 0, 1)); else if (brk > 0) bra = Math.max(bra, 12.5 * brk); if (hold) bra = 6;
-  v.brake = lerp(v.brake || 0, brk > 0 && fw > .3 || inp.hand ? 1 : 0, 1 - Math.exp(-dt * 30)); 
+  const {acc,bra} = pedals(v,inp,fw,off,dt);
+  v.brake = lerp(v.brake || 0, bra > 0 && (inp.gas || inp.brake) || inp.hand ? 1 : 0, 1 - Math.exp(-dt * 30)); 
   c.K = { inp, sf, off, mu0, Fd: acc * R.m, Fb: bra * R.m }; c.v0 = Math.hypot(v.vx, v.vy || 0, v.vz); c.sum = 0; c.with = null; c.slip = 0; c.land = 0; c.con = 0;
   if (v.sothers) for (const o of v.sothers) { if (o === v || !o.T) continue; const d = Math.hypot(o.x - v.x, o.z - v.z), near = t.L + o.T.L + 1.2 + (v.sp || 0) * .14; if (d < near && o.parked && !o.ghost) { if (!PH.cars.has(o)) { o.sinp = null; simCar(o, REST, 0, null, null); PH.seen.delete(o); } else PH.cars.get(o).t = PH.t; if (!o.sinp) o.sinp = REST; } } }
 const REST = { steer: 0, gas: 0, brake: 0, hand: 1 };

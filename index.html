@@ -15,7 +15,7 @@
 #c{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none;touch-action:none;transition:opacity .9s}body[data-wait]{background:linear-gradient(#7fa6c4,#cfd8d6 56%,#7c8a66 56.4%,#3a4530)}body[data-wait] #c{opacity:0}#wait{display:none}body[data-wait] #wait{display:block;position:fixed;right:clamp(16px,3vw,40px);bottom:clamp(16px,3vw,36px);z-index:21;margin:0;padding:8px 14px;border-radius:4px;background:rgba(20,16,10,.62);color:#fff;font-weight:700;font-size:15px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
-<meta name="taebaek-build" content="a985b60d48">
+<meta name="taebaek-build" content="b1f0ecc9e6">
 <script type="importmap">{
   "imports": {
     "three": "./vendor/three/build/three.module.js",
@@ -34,12 +34,16 @@
     "./js/terrain.js": "./js/terrain.js?v=235e559f5b",
     "./js/vehicles.js": "./js/vehicles.js?v=d5ec26f9a5",
     "./js/people_gait.js": "./js/people_gait.js?v=5c85e3e220",
+    "./js/air.js": "./js/air.js?v=51160f9be1",
+    "./js/physics.js": "./js/physics.js?v=e5014ba34f",
+    "./js/guidance.js": "./js/guidance.js?v=6f99d1319b",
+    "./js/traces.js": "./js/traces.js?v=37a9ceca8a",
     "./js/people.js": "./js/people.js?v=063f0d3261",
     "./js/people_wear.js": "./js/people_wear.js?v=89f2e71d9a",
-    "./js/ui.js": "./js/ui.js?v=11d568445e",
-    "./js/mobile.js": "./js/mobile.js?v=72137f9fc9",
-    "./js/game.js": "./js/game.js?v=3b676a488f",
-    "./js/render.js": "./js/render.js?v=f0503b5e42",
+    "./js/ui.js": "./js/ui.js?v=0935884169",
+    "./js/mobile.js": "./js/mobile.js?v=d84dbb0108",
+    "./js/game.js": "./js/game.js?v=f2d3b1c8ef",
+    "./js/render.js": "./js/render.js?v=3c3e028bba",
     "./js/map.js": "./js/map.js?v=fa8a8e4f3f",
     "./js/rooms.js": "./js/rooms.js?v=ae99dcfb0b",
     "./js/trees.js": "./js/trees.js?v=874064a0a7",
@@ -131,7 +135,7 @@
 @media(max-height:560px) and (min-width:761px){.nav{transform:scale(.72);transform-origin:left bottom}.where{left:186px}[data-touch] .nav{transform:none;top:56px;width:104px}[data-touch] #mini{width:104px;height:104px}[data-touch] .where{left:132px;top:62px}[data-touch] #spd{top:auto;bottom:10px;right:auto;left:50%;transform:translateX(-50%) scale(.6);transform-origin:bottom}}
 @media(max-height:560px){#title h1{font-size:clamp(64px,24vh,110px)}#title p{margin:10px 0 14px;font-size:16px}#title .acts{margin-bottom:10px}#title small{margin-top:8px}}
 </style>
-<div id="hud" hidden><div class="goal"><div id="bearing" hidden><i id="needle"></i><span id="waypoint"></span><span id="distance"></span></div><p id="goal"></p><div id="job" hidden></div><div id="meter" hidden><span id="ml"></span><div><i id="mv"></i></div></div></div><div class="top"><div id="money"></div><div class="t"><span id="clock"></span> · <span id="wx"></span></div><div id="heat" role="img" hidden></div></div><div class="nav"><canvas id="mini" width="420" height="420" aria-label="미니맵"></canvas><div class="bars"><span>체력</span><div><i id="hp"></i></div><span id="stl">기력</span><div><i id="st"></i></div></div></div><div class="where"><b id="street"></b><span id="area"></span></div><div id="spd" hidden><div id="ring"><span id="kmh">0</span><small>km/h</small></div><div id="gear"></div></div><div id="radio"></div><div id="zone"></div><div id="prompt" hidden></div><div id="say" role="status"></div><div id="toasts" aria-live="polite"></div><div id="bubbles" aria-hidden="true"></div><div id="touch" hidden><div id="stick"><div id="knob"></div></div><button id="gas" hidden>가속</button><button id="brake" hidden>제동</button><button id="tj">점프</button><button id="te">행동</button><button id="tf">차</button><button id="tm">지도</button><button id="tg">메뉴</button><button id="tv">시점</button><button id="th">경적</button></div></div>
+<div id="hud" hidden><div class="goal"><div id="bearing" hidden><i id="needle"></i><span id="waypoint"></span><span id="distance"></span></div><span id="maneuver" hidden></span><p id="goal"></p><div id="job" hidden></div><div id="meter" hidden><span id="ml"></span><div><i id="mv"></i></div></div></div><div class="top"><div id="money"></div><div class="t"><span id="clock"></span> · <span id="wx"></span></div><div id="heat" role="img" hidden></div></div><div class="nav"><canvas id="mini" width="420" height="420" aria-label="미니맵"></canvas><div class="bars"><span>체력</span><div><i id="hp"></i></div><span id="stl">기력</span><div><i id="st"></i></div></div></div><div class="where"><b id="street"></b><span id="area"></span></div><div id="spd" hidden><div id="ring"><span id="kmh">0</span><small>km/h</small></div><div id="gear"></div></div><div id="radio"></div><div id="zone"></div><div id="prompt" hidden></div><div id="say" role="status"></div><div id="toasts" aria-live="polite"></div><div id="bubbles" aria-hidden="true"></div><div id="touch" hidden><div id="stick"><div id="knob"></div></div><button id="gas" hidden>가속</button><button id="brake" hidden>제동</button><button id="tj">점프</button><button id="te">행동</button><button id="tf">차</button><button id="tm">지도</button><button id="tg">메뉴</button><button id="tv">시점</button><button id="th">경적</button></div></div>
 <style>
 #panel{position:fixed;inset:0;background:rgba(24,19,12,.42);display:grid;place-items:center;padding:clamp(10px,3vw,36px);z-index:25}
 .sheet{background:var(--paper);width:min(1080px,100%);height:min(760px,100%);border-radius:6px;box-shadow:0 24px 80px rgba(0,0,0,.45);display:flex;flex-direction:column;overflow:hidden}
@@ -162,7 +166,7 @@ body[data-cine]::before{content:"";position:fixed;inset:0 0 auto;height:9vh;back
 <div id="dlg" role="dialog" aria-live="polite" hidden><b id="dn"></b><p id="dt"></p><div id="db"></div></div>
 <div id="card" role="status" hidden></div>
 <div id="vf" hidden><i></i><i></i><i></i><i></i><span id="vt"></span><div class="vb"><button id="vx">끝내기</button><button id="vs" aria-label="사진 찍기"></button></div><span id="vh">클릭 또는 Enter 촬영 · WASD 이동 · 휠 확대 · P 끝내기</span><div id="vfl"></div></div>
-<link rel="stylesheet" href="js/mobile.css?v=7ef029ab53">
+<link rel="stylesheet" href="js/mobile.css?v=be682d3def">
 <style>
 body[data-mode="error"] #load{z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:20px;padding:22px}
 body[data-mode="error"] #load .loading{position:static;transform:none;justify-content:center}
@@ -243,6 +247,6 @@ body[data-mode="error"] #lt{max-width:100%;text-align:center;line-height:1.65;wo
   self.bootProgress();
 })();
 </script>
-<script type="module" src="js/main.js?v=92e015270e" onerror="bootFail()"></script>
+<script type="module" src="js/main.js?v=d8c7054c8f" onerror="bootFail()"></script>
 </body>
 </html>

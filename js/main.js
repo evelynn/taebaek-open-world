@@ -92,10 +92,9 @@ async function boot() {
 
 
     g.near = []; g.train.update(dt); traffic.update(dt, { ...focus, inCar: true, cars: [] }, []); world(dt,focus); } else { if (!ui.open || g.mode === 'train') g.update(ui.open ? dt * .25 : dt); g.camera(dt); world(ui.open === 'time' || !ui.open ? dt : 0, g.focus()); ui.tick(dt); } const u = R.final.uniforms; u.uHurt.value = clamp(g.hurtT * .8 + (g.hp < 30 && g.mode !== 'title' ? (30 - g.hp) / 60 : 0)); u.uSpeed.value = g.mode==='car' || g.mode==='bus' ? clamp((Math.abs(g.car?.fw ?? g.transit.rider?.run.vehicle?.sp ?? 0)-6)/14) : 0; u.uWarm.value = clamp(1 - Math.abs(sky.lightDir.y - .16) * 3.2) * (1 - sky.night) * .8; if (R.bloom) R.bloom.strength = lerp(.16, .52, sky.night); R.draw(dt, sky.exposure); opening.afterDraw(); };
-  let bn = 0, bt = 0; const loop = now => { if (self.bootFailed) return; requestAnimationFrame(loop); if (document.hidden || self.GLLOST || r.getContext().isContextLost()) { last = now; return; } if(!pace(now,q,px=>{
-      const scale=px/q.px;
+  let bn = 0, bt = 0; const loop = now => { if (self.bootFailed) return; requestAnimationFrame(loop); if (document.hidden || self.GLLOST || r.getContext().isContextLost()) { last = now; return; } if(!pace(now,q,(px,pixels)=>{
       q.px=px;
-      q.pixels=Math.round(q.pixels*scale*scale);
+      q.pixels=pixels;
       R.setQuality(q);
     })) return;
     const dt = Math.min(.05, (now - last) / 1000); last = now; fps = lerp(fps, 1 / Math.max(dt, .001), .05); if (auto && g.mode === 'title') { bn++; if (bn === 30) bt = now; if (bn === 120) { const ms = (now - bt) / 90; if (auto === 1 && ms < 18) { auto = 2; g.setQ('high'); bn = 0; } else { if (auto === 2 && ms > 19.5) g.setQ('mid'); auto = 0; } } }

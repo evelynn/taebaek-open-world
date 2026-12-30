@@ -9,12 +9,17 @@ export function pixelRatio(q,w,h,dpr) {
 // Pace drawing without freezing simulation time. Skip RAF callbacks, never
 // run catch-up frames. Measure real elapsed time before the game clamps dt.
 export function phonePacer() {
-  let due=0, start=0, count=0, slow=0;
-  return (now,q,reduce)=>{
-    if(!q.pixels || !start || now-due>500) {
+  let due=0,start=0,count=0,slow=0,steady=0;
+  let active,ceiling,budget,retry=0;
+  return (now,q,resize)=>{
+    const changed=q!==active;
+    if(changed) {
+      active=q; ceiling=q.px; budget=q.pixels; retry=0;
+    }
+    if(changed || !q.pixels || now-due>500) {
       start=now;
       due=now+1000/30;
-      count=slow=0;
+      count=slow=steady=0;
       return true;
     }
     if(now+1<due) return false;
@@ -23,9 +28,17 @@ export function phonePacer() {
     if(now-start>=2400) {
       const fps=count*1000/(now-start);
       slow=fps<23 ? slow+1 : 0;
-      if(slow>=2 && q.px>.76) {
-        slow=0;
-        reduce(Math.max(.76,q.px-.17));
+      steady=fps>=29 ? steady+1 : 0;
+      let px=q.px;
+      if(slow>=2 && px>.76) {
+        px=Math.max(.76,px-.17);
+        retry=now+18000;
+      } else if(steady>=6 && now>=retry && px<ceiling) {
+        px=Math.min(ceiling,px+.085);
+      }
+      if(px!==q.px) {
+        slow=steady=0;
+        resize(px,Math.round(budget*(px/ceiling)**2));
       }
       start=now;
       count=0;

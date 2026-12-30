@@ -1,3 +1,4 @@
+import {prepareRoute,directions} from './guidance.js';
 import { events } from './seasonScenes.js';
 // ui.js — HUD, panels, touch controls
 import { clamp, lerp, G } from './core.js';
@@ -103,17 +104,32 @@ export class UI {
     const g = this.g; if (g.mode === 'title') return; g.syncTouch?.(); const f = g.focus(), c = g.car; this.mt = (this.mt || 0) - dt; if (this.mt <= 0) { this.mt = g.qk==='mobile' ? 1/12 : 1/30; g.map.mini($('mini'), { x: f.x, z: f.z, yaw: g.cy, head: c ? c.yaw : g.pl.yaw, fast: c && Math.abs(c.fw) > 14, marks: [...g.cop.map(v => ({ x: v.x, z: v.z, c: Math.floor(g.t * 4) % 2 ? '#1d3f91' : '#c0261c', t: '', r: 6 })), ...(g.job ? [{ x: g.job.x, z: g.job.z, c: '#d06a22', t: '!' }] : []), ...g.train.cars.filter(o => o.visible).slice(0, 1).map(o => ({ x: o.position.x, z: o.position.z, c: '#27508a', t: '열', r: 8 })), ...g.story.marks()] }); }
     const S = (i, t) => { const e = $(i); if (e._t !== t) { e._t = t; e.textContent = t; } }; const pin=g.map.way, route=$('bearing');
     route.hidden=!pin;
-    if(pin) {
-      const dx=pin.x-f.x, dz=pin.z-f.z, metres=Math.round(Math.hypot(dx,dz));
-      S('waypoint',pin.label||'목적지');
-      S('distance',metres>=1000?(metres/1000).toFixed(2)+' km':metres+' m');
-      const deg=Math.round((g.cy-Math.atan2(dx,dz))*180/Math.PI);
+    const hint=$('maneuver');
+    if(!pin) {
+      hint.hidden=true;
+      this.routeData=this.path=this.dest=null;
+    } else {
+      const path=g.map.route;
+      this.navTime=(this.navTime||0)-dt;
+      if(this.path!==path || this.dest!==pin || this.navTime<=0) {
+        if(this.path!==path) this.routeData=prepareRoute(path);
+        this.path=path;
+        this.dest=pin;
+        this.navTime=.10;
+        this.nav=directions(this.routeData,f,pin,Math.abs(c?.fw||f.sp||0),!!c);
+        S('waypoint',pin.label||'목적지');
+        const metres=Math.round(this.nav.distance);
+        S('distance',metres>=1000?(metres/1000).toFixed(2)+' km':metres+' m');
+        hint.hidden=!this.nav.hint;
+        S('maneuver',this.nav.hint);
+      }
+      const deg=Math.round((g.cy-this.nav.angle)*180/Math.PI);
       if(this.bearing!==deg) {
         this.bearing=deg;
         $('needle').style.transform='rotate('+deg+'deg)';
       }
     }
-    S('street', g.street || ''); S('area', (g.area || '') + ' · 해발 ' + Math.round(f.y + W.Y0) + 'm'); S('money', won(g.money) + '원'); S('clock', this.clock(g.sky.hour)); const base = { spring: 11, summer: 23, autumn: 9, winter: -6 }[g.sky.season], temp = Math.round(base + Math.sin((g.sky.hour - 9) / 24 * 6.283) * 5 - (f.y - 60) / 160 - g.sky.w.rain * 3); S('wx', `${WEATHER[g.sky.weather]} ${temp}°`); $('hp').style.width = g.hp + '%'; $('st').style.width = (c ? c.fuel : g.pl.stam) * 100 + '%'; S('stl', c ? '연료' : '기력'); const w = Math.ceil(g.heat - .01); if (this.hw !== w) { this.hw = w; const h = $('heat'); h.hidden = w <= 0; h.textContent = ''; for (let i = 0; i < 5; i++) h.append(el('i', i < w ? 'on' : '')); h.setAttribute('aria-label', '수배 ' + w + '단계'); } $('spd').hidden = !c; if (c) { S('kmh', String(Math.round(Math.abs(c.fw) * 3.6))); S('gear', c.fw < -.5 ? '후진' : c.type === 'bus' ? '버스' : ''); $('ring').style.setProperty('--v', clamp(Math.abs(c.fw) / 48).toFixed(3)); $('ring').style.setProperty('--d', (1 - clamp(c.hp / 100)).toFixed(2)); }
+    S('street', g.street || ''); S('area', (g.area || '') + ' · 해발 ' + Math.round(f.y + W.Y0) + 'm'); S('money', won(g.money) + '원'); S('clock', this.clock(g.sky.hour)); const base = { spring: 11, summer: 23, autumn: 9, winter: -6 }[g.sky.season], temp = Math.round(base + Math.sin((g.sky.hour - 9) / 24 * 6.283) * 5 - (f.y - 60) / 160 - g.sky.w.rain * 3); S('wx', `${WEATHER[g.sky.weather]} ${temp}°`); $('hp').style.width = g.hp + '%'; $('st').style.width = (c ? c.fuel : g.pl.stam) * 100 + '%'; S('stl', c ? '연료' : '기력'); const w = Math.ceil(g.heat - .01); if (this.hw !== w) { this.hw = w; const h = $('heat'); h.hidden = w <= 0; h.textContent = ''; for (let i = 0; i < 5; i++) h.append(el('i', i < w ? 'on' : '')); h.setAttribute('aria-label', '수배 ' + w + '단계'); } $('spd').hidden = !c; if (c) { S('kmh', String(Math.round(Math.abs(c.fw) * 3.6))); S('gear', c.fw < -.5 ? '후진' : c.stopTimer>0 && Math.abs(c.fw)<.5 ? '정차' : c.type === 'bus' ? '버스' : ''); $('ring').style.setProperty('--v', clamp(Math.abs(c.fw) / 48).toFixed(3)); $('ring').style.setProperty('--d', (1 - clamp(c.hp / 100)).toFixed(2)); }
     const J = g.job, sT = g.story.timer, sR = g.story.raceHud; $('job').hidden = !(sT || sR) && (!J || (J.time === undefined && J.t !== 'race')); if (sR) S('job', `${sR.pos}위 · ${sR.T.toFixed(1)}초`); else if (sT) S('job', `남은 시간 ${Math.floor(Math.max(0, sT.t) / 60)}:${String(Math.floor(Math.max(0, sT.t) % 60)).padStart(2, '0')}`); else if (J) S('job', J.t === 'race' ? `${J.T.toFixed(1)}초 · ${J.i} / ${J.cp.length}` : J.time !== undefined ? `남은 시간 ${Math.max(0, J.time).toFixed(0)}초` : ''); this.pt = (this.pt || 0) - dt; if (this.pt < 0) { this.pt = .12; const p = this.open || this.fading || g.story.dlg || g.cine ? null : g.prompt(); const e = $('prompt'), k = p ? p[0] + p[1] : ''; if (this.pk2 !== k) { this.pk2 = k; e.hidden = !p; if (p) { e.textContent = ''; e.append(el('kbd', '', document.body.dataset.touch ? (p[0] === 'F' ? '차' : '행동') : p[0]), el('span', '', p[1])); } } } // speech over heads
     const sp = $('bubbles'); let n = 0; for (const p of g.crowd.p) { if (!(p.sayT > 0) || !p.say) continue; const v = g.tmp.set(p.x, p.y + 2, p.z).project(g.cam); if (v.z > 1 || Math.abs(v.x) > 1) continue; let b = sp.children[n]; if (!b) sp.append(b = el('div')); b.textContent = p.say; b.style.transform = `translate(-50%,-100%) translate(${(v.x * .5 + .5) * innerWidth}px,${(-v.y * .5 + .5) * innerHeight}px)`; b.hidden = false; if (++n > 4) break; } for (let i = n; i < sp.children.length; i++) sp.children[i].hidden = true; }
 }
