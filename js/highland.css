@@ -120,3 +120,33 @@ body[data-wait],#load{background:#192128 url(../previews/dawn.jpg) center/cover 
   body[data-mode=play] #hud:not([hidden]) .goal,body[data-mode=play] #hud:not([hidden]) .top{animation:arrival .7s ease-out}
   #zone:not(.small)[data-on="1"]{animation:arrival 1s ease-out both}
 }
+
+/* The canvas stays live. The clock has no frame loop of its own. */
+#title #panorama.live .manual{display:none}
+#title .pano-top{gap:5px}
+#title .pano-top button{padding-inline:clamp(7px,2vw,15px);font-size:clamp(12px,3vw,15px);min-height:44px}
+#title .pano-top button:first-child{margin-right:auto}
+#pano-paths{gap:2px;width:max-content;margin:0 auto 8px;padding:3px;border-radius:24px;background:#071722a8}
+#title #pano-paths button{padding:0 clamp(6px,2vw,16px);font-size:clamp(12px,3vw,14px);border-radius:24px}
+#title #pano-paths [aria-pressed=true],#title #pano-live[aria-pressed=true]{color:#162330;background:var(--sun);text-shadow:none}
+#live-view{align-self:flex-start;padding:0 2vw;line-height:1.2;text-shadow:0 2px 12px #05111ad4,0 0 48px #05111ad6}
+#title:has(.live):before{background:linear-gradient(90deg,#05142182,transparent 78%),linear-gradient(0deg,#0514216b,transparent 22%)}
+#live-date{font-size:clamp(14px,1.7vw,22px);letter-spacing:.06em}
+#live-time{display:block;font:300 clamp(56px,min(16vw,19vh),205px)/1.13 system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.055em}
+#live-sec{font-size:.34em;color:var(--sun);margin-left:.27em;letter-spacing:0}
+#live-place{margin:1.5vh 0 .65vh;font-size:clamp(19px,2.5vw,38px);font-weight:650}
+#live-next{font-size:clamp(12px,1.3vw,18px);color:#fff0d3}
+@media(max-height:500px),(max-width:600px){
+ #title[data-view]{padding:0}
+ #title #panorama{gap:6px;padding:calc(6px + var(--safe-t)) calc(9px + var(--safe-r)) calc(6px + var(--safe-b)) calc(9px + var(--safe-l))}
+ #title #pano-paths{margin-bottom:0}
+}
+#panorama.live :is(.pano-top,.pano-tools){transition:opacity .35s}
+#panorama.live.quiet :is(.pano-top,.pano-tools){opacity:0;pointer-events:none}
+#title #avatar-choice img{width:44px;height:44px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 1px #fff4}
+@media(max-width:540px),(max-height:480px){
+ #title #avatar-choice img{width:34px;height:34px}
+}
+@media(prefers-reduced-motion:reduce){
+ #panorama.live :is(.pano-top,.pano-tools){transition:none}
+}

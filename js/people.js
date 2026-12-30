@@ -1,3 +1,4 @@
+import { traveller } from './heroes.js';
 // people.js — citizens of a small mountain town: who wears what, the sidewalk crowd and the player on foot (bodies and cloth: people_wear.js, movement: people_gait.js)
 import { Ragdoll } from './physics.js';
 import { PH, Limp } from './phys.js';
@@ -69,7 +70,13 @@ export class Body {
     this.k = o.k || (f ? .925 : .985) * (ag === 2 ? .965 : 1) * (.955 + r() * .09); this.o.scale.setScalar(this.k); scene.add(this.o); this.fix = o.fix; if (!o.fix) { BODIES.add(this); worn(v, 1); worn('h_' + hn, 1); } this.ph = r() * 9; this.a = { walk: 0, run: 0, air: 0, sit: 0, talk: 0, wave: 0, fall: 0 }; this.hy = pos.hips[1]; this.l = 1; this.lf = 1; this.dist = o.fix ? 99 : 9;
     // the way this one carries himself
     const coat = F[4] > .26; this.age = ag === 2 ? .55 + r() * .45 : ag === 1 ? .12 : 0; this.stoop = ag === 2 ? .10 + r() * r() * .55 : r() * .06; this.wide = (f ? .078 : .094) * (1 + this.age * .18); this.toe = .10 + r() * .14 + this.age * .06; this.strd = .94 + r() * .12; this.arm = .75 + r() * .5; this.out = .375 - F[5] * 2.3 - girth * 2; this.habit = null;
-    this.g = new Gait(this); this.kit = []; if (o.kid) { this.wide *= .86; this.arm *= 1.3; } if (!o.k) this.gear(r, ag, school, v); if (coat) this.arm *= .8; }
+    this.g = new Gait(this); this.kit = []; if (o.kid) { this.wide *= .86; this.arm *= 1.3; } if (!o.k) this.gear(r, ag, school, v); if (coat) this.arm *= .8;
+    if(o.lead) {
+      this.hc.splice(3,3,.105,.125,.119);
+      this.hd.visible=this.hr.visible=false;
+      this.hero=traveller(this);
+    }
+  }
   /** hats, bags, glasses and what the hands do, by age, season and dress */
   gear(r, ag, school, v) { const f = this.fem, s = W.season, q = r(), cold = s === 'winter', hike = v === 'm8' || v === 'f7', H = [null, null]; const cl = () => one(r, DARK, COOL, WARM), br = () => one(r, BRIGHT, PALE);
     if (v === 'm6') this.wear(q < .6 ? 'helmet' : 'cap', 'head', q < .6 ? r() < .5 ? '#d6d3c8' : '#c9a227' : cl()); else if (hike) { if (q < .75) this.wear(f && q < .3 ? 'visor' : r() < .5 ? 'bucket' : 'cap', 'head', f ? br() : cl()); } else if (ag === 2) { if (f) { if (!cold && q < .42) this.wear(q < .24 ? 'visor' : 'bucket', 'head', one(r, ['#5b3f58', '#8c5f74', '#3a4660', '#b9a9a0'])); else if (cold && q < .5) this.wear('hat', 'head', one(r, WARM, ['#6a3a4a', '#4a4660'])); } else if (q < .58) this.wear(cold && q < .2 ? 'hat' : q < .38 ? 'flat' : 'cap', 'head', cl()); } else if (!school) { if (cold ? q < .34 : q > .9) this.wear(cold ? 'hat' : 'cap', 'head', cl()); }
@@ -84,11 +91,11 @@ export class Body {
   releaseDetail() {
     if(!this.cl) return;
     this.cl=false;
-    close(this.v,-1); close('h_'+this.hn,-1);
+    close(this.v,-1); if(!this.hero) close('h_'+this.hn,-1);
   }
-  level(dt) { if (this.fix) { this.fm.visible = false; return; } const o = this.o.position, D = this.dist = Math.hypot(o.x - VIEW.x, (o.y + 1.2 - VIEW.y) * .8, o.z - VIEW.z) * VIEW.k; let l = this.l; while (l < 3 && D > STEP[l] * 1.06) l++; while (l > 0 && D < STEP[l - 1] * .94) l--; const near = l < 2, cl = D < (this.cl ? 7.5 : 6); if (cl !== !!this.cl) { this.cl = cl; close(this.v, cl ? 1 : -1); close('h_' + this.hn, cl ? 1 : -1); } if (l !== this.l || !this.set) { this.l = l; this.set = 1; if (near) { this.m.geometry = bodyGeo('o', this.gv, l); this.hd.geometry = headGeo(this.gh, l, this.of, this.hk); this.hr.geometry = hairGeo(this.hs, l); } else this.fm.geometry = farGeo(this.gv, this.gh, this.hs, this.capped, l); this.hr.castShadow = l === 0; }
-    this.lf = dt > .2 || this.fresh === undefined ? +near : clamp(this.lf + (near ? 1 : -1) * dt * 4); this.fresh = 0; const f = this.lf, u = this.u; this.m.visible = this.hd.visible = this.hr.visible = f > 0; this.fm.visible = f < 1; u.near.value = f >= 1 ? 1 : f; u.far.value = f <= 0 ? 1 : -f || -1e-4; const sh = D < 60; this.m.castShadow = this.hd.castShadow = sh && f > .5; this.fm.castShadow = sh && f <= .5; for (const q of this.kit) { q.castShadow = D < 26; if (!q.userData.hide) q.visible = D < (q.userData.k === 'glass' || q.userData.k === 'mask' ? 22 : 64); } }
-  pose(dt, s) { this.level(dt); if (s.umb && !s.umb.isObject3D) s.umb = null; if (s.phone && this.habit && (this.habit[1] === 'bagr' || this.habit[1] === 'cane')) s.phone = 0; this.phone(s.phone && !s.umb); pose(this, dt, s); if (this.hang && this.dist < 45) { UQ.setFromEuler(UE.set(Math.sin(this.ph) * .10 * this.a.walk, 0, 0)); for (const m of this.hang) { const q = m.parent.getWorldQuaternion(UR).invert(); m.quaternion.copy(q).multiply(this.o.getWorldQuaternion(UW)).multiply(UQ); } } if (s.umb) { this.o.updateMatrixWorld(true); const h = UV.set(0, -.078, .012).applyMatrix4(this.b.rha.matrixWorld), k = this.o.worldToLocal(h); s.umb.position.set(k.x + .20, k.y + .02, k.z - .16); s.umb.rotation.set(-.05, 0, -.04); } }
+  level(dt) { if (this.fix) { this.fm.visible = false; return; } const o = this.o.position, D = this.dist = Math.hypot(o.x - VIEW.x, (o.y + 1.2 - VIEW.y) * .8, o.z - VIEW.z) * VIEW.k; let l = this.l; while (l < 3 && D > STEP[l] * 1.06) l++; while (l > 0 && D < STEP[l - 1] * .94) l--; if (this.hero) l=Math.min(l,1); const near = l < 2, cl = D < (this.cl ? 7.5 : 6); if (cl !== !!this.cl) { this.cl = cl; close(this.v, cl ? 1 : -1); if(!this.hero) close('h_' + this.hn, cl ? 1 : -1); } if (l !== this.l || !this.set) { this.l = l; this.set = 1; if (near) { this.m.geometry = bodyGeo('o', this.gv, l); this.hd.geometry = headGeo(this.gh, l, this.of, this.hk); this.hr.geometry = hairGeo(this.hs, l); } else this.fm.geometry = farGeo(this.gv, this.gh, this.hs, this.capped, l); this.hr.castShadow = l === 0; }
+    this.lf = dt > .2 || this.fresh === undefined ? +near : clamp(this.lf + (near ? 1 : -1) * dt * 4); this.fresh = 0; const f = this.lf, u = this.u; this.m.visible = this.hd.visible = this.hr.visible = f > 0; if(this.hero) this.hd.visible=this.hr.visible=false; this.fm.visible = f < 1; u.near.value = f >= 1 ? 1 : f; u.far.value = f <= 0 ? 1 : -f || -1e-4; const sh = D < 60; this.m.castShadow = this.hd.castShadow = sh && f > .5; this.fm.castShadow = sh && f <= .5; for (const q of this.kit) { q.castShadow = D < 26; if (!q.userData.hide) q.visible = D < (q.userData.k === 'glass' || q.userData.k === 'mask' ? 22 : 64); } }
+  pose(dt, s) { this.level(dt); if (s.umb && !s.umb.isObject3D) s.umb = null; if (s.phone && this.habit && (this.habit[1] === 'bagr' || this.habit[1] === 'cane')) s.phone = 0; this.phone(s.phone && !s.umb); pose(this, dt, s); this.hero?.update(dt); if (this.hang && this.dist < 45) { UQ.setFromEuler(UE.set(Math.sin(this.ph) * .10 * this.a.walk, 0, 0)); for (const m of this.hang) { const q = m.parent.getWorldQuaternion(UR).invert(); m.quaternion.copy(q).multiply(this.o.getWorldQuaternion(UW)).multiply(UQ); } } if (s.umb) { this.o.updateMatrixWorld(true); const h = UV.set(0, -.078, .012).applyMatrix4(this.b.rha.matrixWorld), k = this.o.worldToLocal(h); s.umb.position.set(k.x + .20, k.y + .02, k.z - .16); s.umb.rotation.set(-.05, 0, -.04); } }
   /** how far below the ground (or floor) the body's own zero goes when it sits on something h high, and how the knees fall so that the soles still touch */
   /** height to put the body at on seat s: hips on the slats, soles on the pavement in front, which can lie above the foot of the bench */
   sitOn(s) { if (this.sitS !== s) { this.sitS = s; const S = Math.sin(s.yaw || 0), C = Math.cos(s.yaw || 0), at = u => groundAt(s.x + S * .32 + C * u, s.z + C * .32 - S * u, s.y + .3) - s.y, d = Math.max(at(-.12), at(.12)); this.sitD = d > -.12 && d < .22 ? d : 0; } return s.y + this.sitD + this.seat(.462 - this.sitD); }
@@ -97,7 +104,7 @@ export class Body {
   /** go limp with this velocity; the ragdoll owns the bones until it is let go */
   limp(vel) { if (this.rag) return; for (const k of ['lcl', 'rcl', 'ltoe', 'rtoe', 'lfi', 'rfi', 'lha', 'rha', 'lft', 'rft']) this.b[k].quaternion.identity(); this.rag = PH.ok ? new Limp(this, this.bones, vel) : new Ragdoll(this, this.bones, vel); }
   getUp() { if (!this.rag) return; const s = {}; for (const k in this.b) s[k] = this.b[k].quaternion.clone(); const y = this.rag.yaw, o = this.b.hips.quaternion.clone(); this.rag.free && this.rag.free(); this.rag = null; this.a.fall = 1; this.g.ft.l = this.g.ft.r = null; const R = new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.45, y, 0, 'YXZ')).invert(); s.hips = R.multiply(o); this.up = { s, t: 1 }; }
-  dispose(sc) { if (BODIES.delete(this)) { worn(this.v, -1); worn('h_' + this.hn, -1); this.releaseDetail(); } if (this.rag && this.rag.free) this.rag.free(); this.rag = null; for (const m of this.kit) m.material.dispose(); sc.remove(this.o); this.sk.dispose(); for (const m of this.mats) m.dispose(); }
+  dispose(sc) { this.hero?.dispose(); if (BODIES.delete(this)) { worn(this.v, -1); worn('h_' + this.hn, -1); this.releaseDetail(); } if (this.rag && this.rag.free) this.rag.free(); this.rag = null; for (const m of this.kit) m.material.dispose(); sc.remove(this.o); this.sk.dispose(); for (const m of this.mats) m.dispose(); }
 }
 
 /** somebody lent to a baked picture: the same clothes, head and hair, drawn as colour and depth, as normals, or lit and cut out. u: uQ pass, uSc depth scale, uDoll 1 for a shop dummy, uOut 1 for the cut-out */
@@ -251,11 +258,11 @@ const onDeck = (x, z, y) => { for (const d of W.decks || []) if (Math.abs(d.y - 
 // the random choices used by pedestrians and of the current season.
 const AVATARS = {
   m: { f:false, v:'m9', head:'ym2', lock:'side', k:1.015,
-    top:'#32605e', inner:'#ede4cf', bot:'#242d3c', shoe:'#e2dece',
-    skin:'#d5a081', hair:'#281c19', shape:[-.052,.012,.014,.014] },
+    top:'#213765', inner:'#f9dfac', bot:'#172441', shoe:'#e6f6ff',
+    skin:'#f6c3a6', hair:'#344274', shape:[-.052,.012,.014,.014] },
   f: { f:true, v:'f2', head:'yf2', lock:'bob', k:.96,
-    top:'#a34c41', inner:'#fff1d9', bot:'#2c3440', shoe:'#ede2cf',
-    skin:'#dba689', hair:'#38221d', shape:[-.060,.012,.019,.008] }
+    top:'#f4dfc1', inner:'#822252', bot:'#322040', shoe:'#f5dfc8',
+    skin:'#ffcab7', hair:'#874267', shape:[-.060,.012,.019,.008] }
 };
 
 export class Player {
@@ -380,7 +387,7 @@ export class Player {
     this.b.o.rotation.set(0,this.yaw,0);
     this.b.pose(dt,{
       sp:this.sp, air:!this.ground, look:inp.look, talk:inp.talk, wave:inp.wave, lean:this.lean, turn,
-      motion:{vx:this.vx,vz:this.vz,vy:this.vy,acceleration,landed,compression,
+      motion:{vx:this.vx,vz:this.vz,vy:this.vy,acceleration,landed,compression,grade,brakeRate:rate*grip,
         airborne:!this.ground,clearance:Math.max(0,this.y-g),rate:this.turnRate,braking:!moving || facing<0}
     });
     this.wade = riverD(this.x,this.z)<0 || pondD(this.x,this.z)<0;

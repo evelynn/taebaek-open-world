@@ -1,4 +1,4 @@
-import {heightAt} from './world.js';
+import {W,heightAt} from './world.js';
 import {events,previewSeason} from './seasonScenes.js';
 
 const $=id=>document.getElementById(id);
@@ -14,14 +14,35 @@ const views=[
   ['이지스와 힐탑',-44,2.25,-1294,-73,12,-1312,56,15.1,true],
   ['황지 연립주택 안길',-166,1.72,-1363,-169,2.6,-1394,63,13.6,true],
   ['서황지로와 전망탑',481,2.1,-797,491,7.5,-766,61,16.1,true],
-  ['감천로 상가',193,2.15,634,192,5.8,652,59,15.8,true]
+  ['감천로 상가',193,2.15,634,192,5.8,652,59,15.8,true],
+  ['황지연못',491,98,-835,572,2,-924,40,8.8,'hill'],
+  ['황지자유시장',833,80,-864,743,4,-977,43,11.5,'hill'],
+  ['시청과 도심',-52,125,214,108,5,82,44,13,'hill'],
+  ['문곡역 앞마당',0,0,0,0,0,0,57,18.4,'station'],
+  ['문곡의 산자락',345,148,1560,472,8,1460,48,6.5,'hill'],
+  ['고원 너머로',1045,186,-1030,460,30,-1030,37,17.6,'hill'],
+  ['황지천을 따라',384,108,-547,528,8,-812,41,16.6,'hill']
 ];
+// Slots are indexed by the local civil hour in Taebaek, including midnight.
+const slots=[3,1,14,11,15,13,0,9,6,4,10,7,11,8,5,2,15,14,12,1,4,8,12,9];
+const pad=n=>String(n).padStart(2,'0');
+const place=i=>i===0?'황지동 전경':i===3?'황지동 시가지':views[i][0];
 export function highland(game,sky,R) {
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
   const title=$('title'), city=$('panorama'), dial=$('pano-time'), play=$('pano-play');
   const fest=$('fest-list'), toggle=$('fest-toggle'), info=$('attribution');
   let t=0, index=0, festival=false, running=false, hour=views[0][8];
   let savedHour=hour, capture=false, lastMinute=-1;
+  const live=$('pano-live'), panel=$('live-view');
+  const paths=['still','flow','pan','zoom'].map(key=>$('pano-'+key));
+  let path=reduce.matches?0:1, realtime=false, previous, lastSecond=-1, slot=-1;
+  function movement(n) {
+    path=n;
+    paths.forEach((button,i)=>button.setAttribute('aria-pressed',String(n===i)));
+    t=0;
+  }
+  paths.forEach((button,i)=>button.onclick=()=>movement(i));
+  movement(path);
   if(!self.__TEST) sky.hour=hour;
 
   function cut() {
@@ -29,7 +50,7 @@ export function highland(game,sky,R) {
     sky.lj=null;
     R.hN=R.exN=0;
     t=0;
-    if(!reduce.matches && !self.__TEST)
+    if(!reduce.matches && !self.__TEST && R.r.domElement.animate)
       R.r.domElement.animate([{opacity:.25},{opacity:1}],{duration:480,easing:'ease-out'});
   }
   function festivals(open) {
@@ -72,6 +93,58 @@ export function highland(game,sky,R) {
     clock();
     cut();
   }
+  // Leave only the clock and the landscape after a few seconds of inactivity.
+  let touched=0;
+  function reveal() {
+    touched=performance.now();
+    city.classList.toggle('quiet',false);
+  }
+  for(const event of ['pointerdown','pointermove','focusin','keydown'])
+    title.addEventListener(event,()=>{if(realtime) reveal();});
+  function syncTime() {
+    const sec=Math.floor(Date.now()/1000);
+    if(sec===lastSecond) return;
+    lastSecond=sec;
+    if(performance.now()-touched>6000) city.classList.toggle('quiet',true);
+    const now=new Date((sec+9*3600)*1000);
+    const h=now.getUTCHours(), m=now.getUTCMinutes(), s=now.getUTCSeconds();
+    hour=h+m/60+s/3600;
+    $('live-sec').textContent=pad(s);
+    if(slot!==h || m+60*h!==lastMinute) {
+      $('live-hm').textContent=pad(h)+':'+pad(m);
+      $('live-date').textContent=now.getUTCFullYear()+'년 '+(now.getUTCMonth()+1)+'월 '+now.getUTCDate()+'일  '+ '일월화수목금토'[now.getUTCDay()]+'요일';
+      clock();
+    }
+    if(slot===h) return;
+    slot=h;
+    index=slots[h];
+    $('live-place').textContent=place(index);
+    $('live-next').textContent='한국 시간  ·  '+pad((h+1)%24)+':00  '+place(slots[(h+1)%24])+' 예정';
+    cut();
+  }
+  function setLive(on) {
+    if(on===realtime) return;
+    realtime=on;
+    reveal();
+    panel.hidden=!on;
+    city.classList.toggle('live',on);
+    live.textContent=on?'시계 종료':'시계 모드';
+    live.setAttribute('aria-pressed',String(on));
+    if(on) {
+      previous={index,hour,running,speed:sky.speed};
+      sky.speed=0;
+      playback(false);
+      slot=lastSecond=-1;
+      syncTime();
+    } else {
+      sky.speed=previous.speed;
+      select(previous.index);
+      hour=previous.hour;
+      playback(previous.running);
+      clock();
+    }
+  }
+  live.onclick=()=>setLive(!realtime);
   $('view-city').onclick=()=>{
     savedHour=hour;
     title.dataset.view='on';
@@ -81,6 +154,7 @@ export function highland(game,sky,R) {
   };
   function exit() {
     if(city.hidden) return;
+    setLive(false);
     playback(false);
     city.hidden=true;
     delete title.dataset.view;
@@ -111,32 +185,51 @@ export function highland(game,sky,R) {
       else if(!fest.hidden) { festivals(false); toggle.focus(); }
       else info.open=false;
     }
-    if(city.hidden || e.target===dial) return;
+    if(realtime || city.hidden || e.target===dial) return;
     if(e.key==='ArrowLeft') select(index-1);
     if(e.key==='ArrowRight') select(index+1);
   });
   function camera(cam,dt) {
-    if(!reduce.matches) t+=dt;
-    if(!city.hidden) {
+    const move=city.hidden?(reduce.matches?0:1):path;
+    if(move) t+=dt;
+    if(realtime) syncTime();
+    else if(!city.hidden) {
       if(running) hour=(hour+dt*.36)%24;
       clock();
     }
     if(!self.__TEST || !city.hidden || festival) sky.hour=hour;
     if(festival && city.hidden) return previewSeason(cam,sky.season,t);
-    const [,x,y,z,a,b,c,fov,street]=views[index];
-    if(street) {
-      const target=heightAt(a,c)+b;
-      cam.position.set(x,heightAt(x,z)+y,z);
-      cam.fov=fov;
-      cam.updateProjectionMatrix();
-      cam.lookAt(a,target,c);
-      return {x:a,y:target,z:c};
+    // Field 8 is the suggested hour. Field 9 specifies the height reference.
+    let [,x,y,z,a,b,c,fov,,kind]=views[index];
+    if(kind==='station') {
+      const station=W.mungok;
+      if(station) {
+        const {F,mid}=station;
+        [x,y,z]=F.P(mid-.38,1.84,5.12);
+        [a,b,c]=F.P(mid,2.32,0);
+      } else [,x,y,z,a,b,c,fov,,kind]=views[13];
     }
-    const glide=Math.sin(t*.047), lift=Math.sin(t*.071);
-    cam.position.set(x+glide*18,y+lift*4,z+glide*23);
-    cam.fov=fov-1.6*glide;
+    const street=kind===true || kind==='station';
+    if(kind===true || kind==='hill') {
+      y+=heightAt(x,z);
+      b+=heightAt(a,c);
+    }
+    // Stay anchored to the safe pavement at street level. Pan using the
+    // viewing direction, never by translating through nearby obstacles.
+    if(move===1 && !street) {
+      const glide=Math.sin(t*.047), lift=Math.sin(t*.071);
+      x+=glide*18; y+=lift*4; z+=glide*23;
+      fov-=1.6*glide; a+=glide*8; c+=lift*9;
+    } else if(move===2 || (move===1 && street)) {
+      const angle=Math.sin(t*.076)*(move===2 ? .29 : .071);
+      const dx=a-x,dz=c-z;
+      a=x+dx*Math.cos(angle)-dz*Math.sin(angle);
+      c=z+dz*Math.cos(angle)+dx*Math.sin(angle);
+    } else if(move===3) fov*=.88+.12*Math.cos(t*.106);
+    cam.position.set(x,y,z);
+    cam.fov=fov;
     cam.updateProjectionMatrix();
-    cam.lookAt(a+glide*8,b,c+lift*9);
+    cam.lookAt(a,b,c);
     return {x:a,y:b,z:c};
   }
   function begin(resume) {

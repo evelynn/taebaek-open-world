@@ -89,8 +89,11 @@ export class Gait {
     // and keep the existing individual gait for townspeople.
     const fast = sstep(2.7,6.4,sp);
     const bend = motion ? clamp(Math.abs(motion.rate)/8) : 0;
+    // Filter grade separately from torso pitch; a single curb should not
+    // instantly reset cadence. Shorter steps downhill help absorb contact.
+    const grade=this.grade=lerp(this.grade||0,motion?.grade||0,1-Math.exp(-dt*9));
     const step = motion
-      ? lerp(.57*Math.pow(Math.max(sp,.05),.56), .515+.215*sp, run) * k * (1-.16*bend)
+      ? lerp(.57*Math.pow(Math.max(sp,.05),.56), .515+.215*sp, run) * k * (1-.16*bend) * (1-.36*Math.abs(grade))
       : lerp(.575*Math.pow(Math.max(sp,.05),.55)*lerp(1,.82,age),.62+.23*sp,run)*k*b.strd;
     const dut = motion ? lerp(.605,lerp(.356,.212,fast),run) : lerp(lerp(.61,.66,age),lerp(.34,.205,clamp((sp-2.6)/3.6)),run);
     const cyc = sp/(2*step), walking = sp > (this.on ? .13 : .21) && b.a.air < .5;
@@ -112,6 +115,7 @@ export class Gait {
     // Aim along the measured path when the torso is still turning. Limit reach on a reversal.
     const moving = travel > .0001 && travel < 1;
     const turn = moving ? clamp(angDiff(yaw, Math.atan2(dx,dz)), -.75, .75) : 0;
+    this.pathError = walking && moving ? turn : 0;
     const path = yaw + turn;
     const vx = S(path), vz = C(path);
     const lead = Math.min(.40 * k, dut * step * lerp(.91, .72, run)) * (1 - .32 * Math.abs(turn));
@@ -141,7 +145,13 @@ export class Gait {
           // Estimate where this foot will land, not where the hips point now.
           const yawLead = motion ? clamp(motion.rate * Math.min(left,.16)*.42,-.31,.31) : 0;
           const fx = motion ? S(path+yawLead) : vx, fz = motion ? C(path+yawLead) : vz;
-          const reach = motion?.braking ? Math.min(left,.075)*sp + ahead*.58 : sp*left + ahead;
+          // Integrate the controller's exponential drag until the next strike.
+          // Snow changes stopping distance even at the same approach speed.
+          const drag=motion?.brakeRate || 13;
+          const remaining=Math.max(0,left);
+          const reach=motion?.braking
+            ? -Math.expm1(-drag*remaining)*sp/drag + ahead*lerp(.34,.72,clamp(sp/4))
+            : sp*left + ahead;
           const tx = o.position.x + fx*(reach+zf) + fz*latw*g;
           const tz = o.position.z + fz*(reach+zf) - fx*latw*g;
           f.t = u; // An abrupt change in direction or speed must not teleport the airborne foot.
@@ -158,13 +168,17 @@ export class Gait {
           }
           const targetYaw=f.syaw + angDiff(f.syaw,yaw+yawLead+g*b.toe*.8)*e;
           f.yaw=motion ? f.yaw+clamp(angDiff(f.yaw,targetYaw),-dt*12,dt*12) : targetYaw;
-          const ty = near && u > .5 ? this.gy(tx, tz, 1) : o.position.y; f.ty = lerp(f.ty ?? f.sy, isFinite(ty) && Math.abs(ty - o.position.y) < .5 ? ty : o.position.y, 1 - Math.exp(-dt * (u < .5 ? 13 : 30))); f.y = lerp(f.sy, f.ty, e); f.up = Math.max(f.up0 * (1 - e), (S(Math.PI * Math.min(1, u * 1.08)) * lerp(lerp(.058, .038, age), .10, run) + run * .16 * S(Math.PI * u) ** 2) * clamp(sp / 1.1, .5, 1.2)); f.th = lerp(f.th0, lerp(lerp(.30, .10, age), .02, run) * clamp(sp / 1.2, .3, 1.1), sstep(.05, .85, u)); f.toe = f.th0 < 0 ? -f.th0 * (1 - sstep(0, .3, u)) : 0; if (motion) {
+          const ty = near && u > (motion ? .22 : .5) ? this.gy(tx, tz, 1) : o.position.y; f.ty = lerp(f.ty ?? f.sy, isFinite(ty) && Math.abs(ty - o.position.y) < .5 ? ty : o.position.y, 1 - Math.exp(-dt * (u < .5 ? 13 : 30))); f.y = lerp(f.sy, f.ty, e); f.up = Math.max(f.up0 * (1 - e), (S(Math.PI * Math.min(1, u * 1.08)) * lerp(lerp(.058, .038, age), .10, run) + run * .16 * S(Math.PI * u) ** 2) * clamp(sp / 1.1, .5, 1.2)); f.th = lerp(f.th0, lerp(lerp(.30, .10, age), .02, run) * clamp(sp / 1.2, .3, 1.1), sstep(.05, .85, u)); f.toe = f.th0 < 0 ? -f.th0 * (1 - sstep(0, .3, u)) : 0; if (motion) {
             // Clear the lip of a kerb before the shin passes over it.
             if (near && u > .12 && u < .82) {
               const lip = this.gy(f.x+fx*.09,f.z+fz*.09,1) - f.y;
               if (lip > 0 && lip < .42) f.up = Math.max(f.up,lip+.02);
             }
-            f.up += .035*run*S(Math.PI*u)**2*(1-u);
+            // Flex early uphill; ease the heel toward the lower tread downhill.
+            const rise=clamp((f.ty-f.sy)/k,-.20,.20);
+            const arc=S(Math.PI*u)**2;
+            f.up += arc*((.035*run+.51*Math.max(0,rise))*(1-u)+.24*Math.max(0,-rise)*u);
+            f.th -= arc*rise*.56;
             f.th += .07*(1-run)*S(Math.PI*u);
           }
           if (f.q >= 1) { this.strike(s,motion); const th = f.th; this.plant(s, f.x, f.z, f.yaw, near); f.th1 = th; } }
@@ -241,12 +255,29 @@ export function pose(b, dt, s) {
   if (I > .5) { g.st -= dt; if (g.st <= 0) { g.st = 3 + 7 * (S(t * 13.7 + b.st.x * 40) * .5 + .5); g.want = g.want > 0 ? -.4 - .6 * b.st.z : .4 + .6 * b.st.x; } } else g.want = 0; g.shift = lerp(g.shift, (g.want || 0) * I, 1 - Math.exp(-dt * 1.7)); const w = g.shift;
   const reach = g.leg, half = Math.min((g.step || 0) / b.k * lerp(.50, .34, R), reach * .5), dip = (reach - Math.sqrt(reach * reach - half * half)) * .40 * W; const bob = motion ? lerp(-C(2*p)*.017,-C(2*p-1.62)*(.030+.008*power),R)*W : -C(2*p)*lerp(.016,-.034,R)*W, stoop = b.stoop;
   B.hips.position.set(O.hips[0] + S(p) * .020 * W * (1 - R * .6) + w * .040 + g.sideLoad*.033 + g.weight*.014*up, O.hips[1] + (up > .5 ? g.py : 0) * up - .008 - dip + bob - Math.abs(w) * .010 - stoop * .05 - R * .035 * W + br * .0015 * I - a.sit * .02 - load*.155, O.hips[2] - stoop*.10 - load*.064); B.hips.rotation.set(stoop * .22 + R * .10 * W, -swing * lerp(.085, .15, R) * W - g.leadTurn*.105, -S(p) * .035 * W * (1 - R * .5) - w * .070);
+  // Critically damped alignment to the actual travel vector. Resolve most of
+  // the twist below the rib cage so the gaze can lead the direction change.
+  const goal=motion && !motion.airborne ? (g.pathError||0)*.49*W : 0;
+  const offset=(g.align||0)-goal, damping=18;
+  const impulse=(g.twistSpeed||0)+damping*offset, decay=Math.exp(-damping*dt);
+  g.align=goal+(offset+impulse*dt)*decay;
+  g.twistSpeed=(impulse-damping*(offset+impulse*dt))*decay;
+  B.hips.rotation.y+=g.align;
   const turn = (motion ? tilt : clamp(s.turn || 0,-1,1)) * up;
   const accel = motion?.acceleration ?? (sp - (g.prevSpeed ?? sp)) / Math.max(dt,.001);
   g.prevSpeed = sp;
   g.pitch = lerp(g.pitch || 0,(motion ? clamp(accel*.011,-.10,.115) : clamp(accel*.006,-.05,.07))*up,k);
   g.bank = lerp(g.bank || 0,motion ? -pivot*up*lerp(.07,.21,power)*clamp(sp/2) : -turn*.12*clamp(sp/3),k);
   const ln = lerp(.030, motion ? .072+.062*power : .13, R)*W + (s.lean || 0) + g.pitch + load*.18 + (motion ? a.air*.089 : 0), tw = swing * lerp(.075, .15, R) * W; B.spine.rotation.set(ln + stoop * .40 - a.sit * .10 + br * .006, tw, S(p) * .025 * W + w * .060 + (s.roll || 0) + g.bank); B.chest.rotation.set(ln * .5 + stoop * .42 + br * .010 + a.sit * .06, tw * 1.25 + g.leadTurn*.25, w * .025 - g.bank*.18); { const u = br * .010 + a.talk * .012; B.lcl.rotation.set(0, 0, u); B.rcl.rotation.set(0, 0, -u); }
+  if(motion) {
+    B.spine.rotation.y-=g.align*.58;
+    B.chest.rotation.y-=g.align*.42;
+    // Shoulder blades travel with the upper arms, wrists trail the elbow.
+    const protraction=swing*W*(.044+.052*R);
+    B.lcl.rotation.y=protraction;
+    B.rcl.rotation.y=protraction;
+    g.follow=lerp(g.follow||0,S(p-.82)*W,1-Math.exp(-dt*16));
+  }
   // legs: the air, a seat and a tumble bend them freely, otherwise the feet decide
   for (const [n,e] of [['l',1],['r',-1]]) {
     const lead = e === g.front, tuck = g.tuck || 0, reachDown = g.reach || 0;
@@ -271,10 +302,10 @@ export function pose(b, dt, s) {
     if (motion) {
       // Opposite arm drives the knee, then both hands open out for balance.
       const forward = e !== g.front, reach = g.reach || 0;
-      const lag = S(p-.82)*e;
+      const lag = g.follow*e;
       X = e*swing*(.40+.38*R+.14*power)*am*W + .10 - .11*R*W + load*.35;
       E = -.17 - (.19+.66*R+.25*power)*W + .12*lag*W - .25*Math.max(0,-X);
-      Z = -e*(lerp(out,.22,R)+.18*load+.08*Math.abs(g.bank));
+      Z = -e*(lerp(out,.22,R)+.18*load+.08*Math.abs(g.bank)+Math.max(0,-e*g.align)*.44);
       X = lerp(X,lerp(forward ? -.81 : .58,.10,reach),a.air);
       Z = lerp(Z,-e*(.28+reach*.40),a.air);
       E = lerp(E,lerp(forward ? -1.19 : -.63,-.44,reach),a.air);
@@ -285,7 +316,7 @@ export function pose(b, dt, s) {
       Z = -e*lerp(out,.20,R);
       X = lerp(X,e>0 ? -.55 : -.05,a.air); Z = lerp(Z,e*.45,a.air); E = lerp(E,-.6,a.air);
     }
-    X = lerp(X, -2.2, a.fall); eul(B[n + 'ua'].quaternion, X, 0, Z); eul(B[n + 'fa'].quaternion, E, 0, e * -.06); eul(B[n + 'ha'].quaternion, .04 + (motion ? .11*e*S(p-.9)*W : 0), e * -.18, 0); let cu = .10 + R * .55 * W;
+    X = lerp(X, -2.2, a.fall); eul(B[n + 'ua'].quaternion, X, 0, Z); eul(B[n + 'fa'].quaternion, E, 0, e * -.06); eul(B[n + 'ha'].quaternion, .04 + (motion ? .11*e*g.follow : 0), e * -.18, 0); let cu = .10 + R * .55 * W;
     const ar = g.arms[n], free = a.air > .3 || a.fall > .1; let m = free ? null : s.act ? s.act[e > 0 ? 0 : 1] : null; if (!m && !free) { if (e < 0 && s.wave) m = 'wave'; else if (e < 0 && s.umb) m = 'umb'; else if (s.sit) m = s.drive ? 'drive' : 'lap'; else if (s.talk && (e < 0 || S(t * .43) > .2)) m = 'talk'; else if (s.phone && e < 0) m = 'phone'; else if (sp < 2.2) m = b.habit && b.habit[e > 0 ? 0 : 1]; } if (m === 'swing' || m === 'bagr') m = null;
     if (m !== ar.k) { if (ar.w < .03 || !ar.k) ar.k = m; ar.w = Math.max(0, ar.w - dt * 4.5); } else ar.w = Math.min(m ? 1 : 0, ar.w + dt * 3.2); const wt = sstep(0, 1, ar.w); if (!ar.k || wt <= 0) { B[n + 'fi'].quaternion.setFromAxisAngle(t1.fromArray(b.ax[n]), cu); continue; }
     let tws = 0, bn = 0; if (ar.k === 'talk') { const v = t * 1.9 + e * 1.3 + b.st.x * 9; tg.set(.19 + S(v * 1.1) * .055, 1.13 + S(v * 1.7) * .070, .27 + S(v * .9 + 1) * .05); po.set(.7, -1, -.4); tws = -.75 + S(v * 1.3) * .3; bn = -.15 + S(v * 2.3) * .12; cu = .25 + S(v * 1.9) * .15; } else if (ar.k === 'wave') { tg.set(.24 + S(t * 8.5) * .075, 1.70, .17); po.set(1, -.6, 0); tws = 1.2; cu = .0; } else { const q = HOLD[ar.k] || HOLD.front; tg.set(q[0], q[1], q[2]); po.set(q[3], q[4], q[5]); tws = q[6]; bn = q[7]; cu = q[8]; if (ar.k === 'pocket') tg.z += S(p) * e * .03 * W; if (ar.k === 'back' && e < 0) { tg.y -= .03; tg.z -= .025; } if (ar.k === 'cross' && e < 0) { tg.y -= .045; tg.z += .03; } if (ar.k === 'cane') { const f = g.ft.l; tg.z += S(p) * .10 * W; tg.y += .02 * S(p + 1) * W; } if (ar.k === 'drive') tg.x *= 1; tg.x *= 1 + (b.girth || 0) * 2; }
