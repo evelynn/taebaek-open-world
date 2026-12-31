@@ -91,6 +91,7 @@ export class Sky {
     G.uClr.value = (1 - oc) * (1 - w.fog * .8); G.uTwi.value = (1 - oc) * Math.exp(-(((S.y + .02) / .065) ** 2));
     // sky table, only when the sun has moved
     this.envAge += dt; const moved = this.lastSun.distanceTo(S) > .006 || this.force || Math.abs((this.lc ?? 9) - w.cloud - w.fog * 3) > .02;
+    if (this.force && this.lj) this.lj=null;
     if (moved && !this.lj) { this.lc = w.cloud + w.fog * 3; this.lastSun.copy(S); const Sq = S.clone(); if (Sq.y < -.16) Sq.y = -.16; this.lj = { j: 0, Sc: Sq, S: S.clone(), oc, night, A: [0, 0, 0], z: [0, 0, 0] }; }
     if (this.lj) { const J = this.lj, o = [0, 0, 0], L = this.lut, hf = THREE.DataUtils.toHalfFloat, N = this.N, R = this.Mr, BM = 4.5e-6, nb = [.0052, .0088, .020]; const { A, z, Sc } = J, B = [0, 0, 0];
       const oc = J.oc, night = J.night, S = J.S;

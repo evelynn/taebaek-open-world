@@ -53,6 +53,11 @@ vec3 aerial(vec3 c, vec3 wp){
   vec3 T=exp(-od*vec3(.72,1.,1.42)-bank*vec3(.83,1.,1.14));
   float mu=max(dot(d,uSunDir),0.);
   vec3 S=mix(uFogA,uFogB,pow(mu,6.)*.75+pow(mu,40.)*.25);
+  // Haze gathers on the valley floor. Ridges above it retain their local contrast.
+  float clear=(1.-air)*(1.-uNight);
+  float high=smoothstep(.12,1.65,endHeight);
+  T=pow(max(T,vec3(.000001)),vec3(1.-clear*(.11+.19*high)));
+  S*=mix(vec3(1.),vec3(.89,.947,1.025),clear*(1.-mu*mu));
   return c*T+S*(1.-T);
 }`;
 SC.fog_fragment = `gl_FragColor.rgb = aerial(gl_FragColor.rgb, vWP);
@@ -134,8 +139,10 @@ float lowBeam(vec3 v,vec3 n,vec3 dir,vec3 right) {
   vec3 ray = v*inversesqrt(max(.001,r2));
   float incidence = max(0.,dot(n,-ray));
   float x = dot(ray,right), y = ray.y-dir.y;
-  float cutoff = 1.-smoothstep(-.012,.045,y);
-  float beam = exp(-x*x*9.) * (.025+.975*cutoff) * exp(-max(-y,0.)*3.2);
+  // Low beams spread across the near lane with a soft cutoff above the horizon.
+  float cutoff=1.-smoothstep(-.014,.025,y);
+  float hotspot=exp(-x*x*30.-(y+.031)*(y+.031)*72.);
+  float beam=(.76*exp(-x*x*7.8)+.45*hotspot)*(.014+.986*cutoff)*exp(-max(-y,0.)*2.9);
   return beam * incidence * 470. / (r2+9.);
 }
 float headlights(vec3 p,vec3 n,vec4 source,vec3 dir,vec3 extent) {
@@ -161,9 +168,9 @@ vec3 ownLight(vec3 p,vec3 n){
     power+=headlights(p,n,uCarP[i],uCarD[i],uCarRange[i]);
   vec3 o=vec3(1.,.946,.84)*power;
   if(uLan.w>.01){ vec3 d=uLan.xyz-p; float r2=dot(d,d); if(r2<240.) o+=vec3(1.,.62,.28)*uLan.w*3.6/(r2+.55)*sat(dot(n,d/sqrt(r2))*.8+.2)*(1.-smoothstep(40.,240.,r2)); } return o; }
-vec3 townLight(vec3 p,vec3 n){ vec2 q=(p.xz+n.xz*2.2-uLampB.xy)*uLampB.zw; vec4 t=texture2D(uLampT,q); vec3 bo=vec3(0.); if(n.y<.6&&n.y>-.9){ /* the lit road throws a tenth of its light back at the fronts beside it */ vec2 nh=n.xz/(length(n.xz)+1e-3); vec4 b1=texture2D(uLampT,q+nh*uLampB.zw*4.5),b2=texture2D(uLampT,q+nh*uLampB.zw*10.); vec4 b0=b1*.55+b2*.45; float bw=b0.r+b0.g; if(bw>.002) bo=(vec3(1.,.82,.62)*b0.r+vec3(1.,.93,.84)*b0.g)*.13*exp(-max(p.y-b0.a/bw+4.,0.)/7.); } float w=t.r+t.g; if(w<.002) return bo; float hy=t.a/w,dy=hy-p.y; float side=1.-abs(n.y); if(side>.35){ vec2 e=uLampB.zw*3.2; vec2 g=vec2(dot(texture2D(uLampT,q+vec2(e.x,0.)).rg-texture2D(uLampT,q-vec2(e.x,0.)).rg,vec2(1.)),dot(texture2D(uLampT,q+vec2(0.,e.y)).rg-texture2D(uLampT,q-vec2(0.,e.y)).rg,vec2(1.))); float s=length(g)/w; vec2 d=g/(length(g)+1e-4); side=mix(1.,mix(1.,clamp(.55+.80*dot(n.xz,d),.18,1.25),smoothstep(.05,.45,s)),smoothstep(.35,.8,side)); } else side=1.;
+vec3 townLight(vec3 p,vec3 n){ vec2 q=(p.xz+n.xz*2.2-uLampB.xy)*uLampB.zw; vec4 t=texture2D(uLampT,q); vec3 bo=vec3(0.); if(n.y<.6&&n.y>-.9){ /* the lit road throws a tenth of its light back at the fronts beside it */ vec2 nh=n.xz/(length(n.xz)+1e-3); vec4 b1=texture2D(uLampT,q+nh*uLampB.zw*4.5),b2=texture2D(uLampT,q+nh*uLampB.zw*10.); vec4 b0=b1*.55+b2*.45; float bw=b0.r+b0.g; if(bw>.002) bo=(vec3(1.,.76,.52)*b0.r+vec3(.89,.945,1.)*b0.g)*.13*exp(-max(p.y-b0.a/bw+4.,0.)/7.); } float w=t.r+t.g; if(w<.002) return bo; float hy=t.a/w,dy=hy-p.y; float side=1.-abs(n.y); if(side>.35){ vec2 e=uLampB.zw*3.2; vec2 g=vec2(dot(texture2D(uLampT,q+vec2(e.x,0.)).rg-texture2D(uLampT,q-vec2(e.x,0.)).rg,vec2(1.)),dot(texture2D(uLampT,q+vec2(0.,e.y)).rg-texture2D(uLampT,q-vec2(0.,e.y)).rg,vec2(1.))); float s=length(g)/w; vec2 d=g/(length(g)+1e-4); side=mix(1.,mix(1.,clamp(.55+.80*dot(n.xz,d),.18,1.25),smoothstep(.05,.45,s)),smoothstep(.35,.8,side)); } else side=1.;
   float far=1.-smoothstep(10.,18.,dy); float cut=smoothstep(-.15,1.9,dy)*mix(.55,1.,smoothstep(.5,4.,dy)), up=exp(-max(-dy,0.)/7.)*.045+.11*exp(-dy*dy*.6); float vl=mix(cut,1.,sat(n.y)*smoothstep(-.35,.35,dy))+up, vs=mix(smoothstep(-1.4,1.,dy),1.,sat(n.y)*smoothstep(-.6,0.,dy))+.10*exp(-max(-dy,0.)/3.); float nf=mix(.46,1.,sat(n.y))*(1.-.80*sat(-n.y))*side;
-  return (vec3(1.,.80,.56)*t.r*vl+vec3(1.,.93,.84)*t.g*vs)*nf*far+bo; }
+  return (vec3(1.,.714,.426)*t.r*vl+vec3(.87,.934,1.)*t.g*vs)*nf*far+bo; }
 /* wet ground at night hands the lamps on as long streaks towards the eye */
 vec3 wetGlow(vec3 p,vec3 wn,float wob,float smooth_){ vec3 vd=normalize(p-cameraPosition); vec3 rr=reflect(vd,wn); vec2 hd=normalize(rr.xz+1e-4); float el=max(rr.y,.03); vec3 gl=vec3(0.); for(int i=0;i<10;i++){ float fi=float(i)+wob*.9,d=1.2+fi*(1.6+.56*fi); vec4 L=texture2D(uLampT,(p.xz+hd*d-uLampB.xy)*uLampB.zw); float w=L.r+L.g; if(w<.002) continue; float h=L.a/w-p.y; if(h<=0.) continue; float z=(d*el-h)/(h*.34+.4); vec3 lc=vec3(1.,.80,.56)*L.r+vec3(1.,.92,.82)*L.g; gl+=lc*lc*exp(-z*z)*.24; } gl/=1.+dot(gl,vec3(.3,.6,.1))*.45; return gl*(.04+.96*pow(1.-sat(dot(-vd,wn)),4.))*mix(.25,1.1,smooth_); }
 // 견치석: squared stones set on the diagonal, mortared, as on Korean road cuts and river banks. p in metres along the wall and up; b returns relief in wall space

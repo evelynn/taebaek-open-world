@@ -197,7 +197,10 @@ function trainChassis(engine, last) {
 export class Train {
   constructor(scene, rail) {
     this.rail = rail; this.d = 300; this.dir = 1; this.v = 0; this.wait = 0; this.n = 5; this.L = 20.6; this.stops = []; const mat = (c1, c2, loco) => std({ color: 0xffffff, roughness: .38, metalness: .25 }, { key: 'train' + loco, vhead: 'varying vec3 vO,vN2;', vert: 'vO=position; vN2=normal;', head: 'varying vec3 vO,vN2;', color: `{ vec3 p=vO,n=normalize(vN2); float px=max(length(fwidth(p)),.001),a=px*.8; vec3 c=${glc(c1)}; vec3 b=${glc(c2)}; float w=0.; float ax=abs(p.x);
-      if(${loco}>.5){ c=mix(b,c,smoothstep(-a,a,p.y-1.25)); c=mix(c,${glc('#d8a51f')},1.-smoothstep(.05-a,.05+a,abs(p.y-1.28))); if(abs(n.x)>.6){ float g=min(min(p.y-1.9,2.75-p.y),min(1.05-abs(p.z-7.2),1.)); w=smoothstep(-a,a,g); float v=step(abs(p.z+.6),5.4)*step(1.75,p.y)*step(p.y,2.9); c=mix(c,c*.55,v*step(.5,fract(p.y/.09))*smoothstep(.05,.015,px)); } if(n.z>.4){ w=smoothstep(-a,a,min(min(p.y-2.05,2.95-p.y),1.12-ax)-.0)*(1.-(1.-smoothstep(.03,.03+a,ax))); float hl=smoothstep(.15,.13,min(length(vec2(ax-.95,p.y-1.05)),length(vec2(p.x,p.y-3.25)))); c=mix(c,vec3(.8),hl); totalEmissiveRadiance+=hl*vec3(1.,.95,.82)*(1.5+uNight*9.); } }
+      if(${loco}>.5){ c=mix(b,c,smoothstep(-a,a,p.y-1.25)); c=mix(c,${glc('#d8a51f')},1.-smoothstep(.05-a,.05+a,abs(p.y-1.28))); if(abs(n.x)>.6){ float g=min(min(p.y-1.9,2.75-p.y),min(1.05-abs(p.z-7.2),1.)); w=smoothstep(-a,a,g); float v=step(abs(p.z+.6),5.4)*step(1.75,p.y)*step(p.y,2.9); c=mix(c,c*.55,v*step(.5,fract(p.y/.09))*smoothstep(.05,.015,px)); } if(n.z>.4){ w=smoothstep(-a,a,min(min(p.y-2.05,2.95-p.y),1.12-ax)-.0)*(1.-(1.-smoothstep(.03,.03+a,ax))); float lens=min(length(vec2(ax-.95,p.y-1.05)),length(vec2(p.x,p.y-3.25)));
+        float hl=1.-smoothstep(.129-a,.147+a,lens);
+        c=mix(c,vec3(.68),hl);
+        totalEmissiveRadiance+=hl*vec3(1.,.94,.78)*(.5+uNight*8.)*(.36+1.18*exp(-lens*lens*111.)); } }
       else { float st=smoothstep(-a,a,min(p.y-1.72,2.78-p.y)); c=mix(c,b,st); c=mix(c,${glc('#c8402c')},1.-smoothstep(.035-a,.035+a,abs(p.y-1.60))); if(abs(n.x)>.6){ float u=fract((p.z+9.)/1.9)-.5; float g=min(min(p.y-1.86,2.66-p.y),min(.74-abs(u*1.9),8.0-abs(p.z))); w=smoothstep(-a,a,g); float rim=abs(min(min(p.y-1.86,2.66-p.y),min(.74-abs(u*1.9),8.0-abs(p.z))));
         c*=1.-.54*(1.-smoothstep(.015,.036+a,rim))*(1.-smoothstep(.025,.08,a));
         w*=1.-.86*(1.-smoothstep(.013,.024+a,abs(p.y-2.42)))*(1.-smoothstep(.014,.052,a));
@@ -214,7 +217,10 @@ export class Train {
       metalnessFactor=mix(metalnessFactor,.44,roof);
       float seat=step(.5,fract((p.z+9.)/3.8));
       vec3 glass=mix(vec3(.012,.033,.044),vec3(.036,.072,.079),.37*seat+.56*patina.b);
-      c=mix(c,glass,w); roughnessFactor=mix(roughnessFactor,.078+.034*patina.g,w); metalnessFactor*=1.-w; totalEmissiveRadiance+=w*vec3(1.,.86,.62)*(.04+uNight*1.25)*step(${loco},.5); float d=texture2D(uNoise,p.zy*.12).r; c*=mix(.8,1.,smoothstep(.9,1.8,p.y+d*.5)); diffuseColor.rgb=c; }` });
+      c=mix(c,glass,w); roughnessFactor=mix(roughnessFactor,.078+.034*patina.g,w); metalnessFactor*=1.-w; float cabin=step(${loco},.5);
+      float ceiling=smoothstep(1.96,2.66,p.y);
+      vec3 cabinLight=mix(vec3(1.,.78,.52),vec3(.91,.93,1.),.46*seat);
+      totalEmissiveRadiance+=w*cabinLight*(.016+uNight*(.45+.95*ceiling)*(.77+.23*seat))*cabin; float d=texture2D(uNoise,p.zy*.12).r; c*=mix(.8,1.,smoothstep(.9,1.8,p.y+d*.5)); diffuseColor.rgb=c; }` });
     const chassis = [trainChassis(true,false),trainChassis(false,false),trainChassis(false,true)].map(g=>g.build());
     const um = std({ color: 0x24262a, roughness: .7, metalness: .4 }, { key: 'std' }); this.cars = []; const mL = mat('#e6e4dc', '#1c3f78', '1.'), mC = mat('#e8e6de', '#27508a', '0.'), gL = trainShell(true), gC = trainShell(false); mL.side = mC.side = THREE.DoubleSide;
     for (let i = 0; i < this.n; i++) { const o = new THREE.Group(), b = new THREE.Mesh(i ? gC : gL, i ? mC : mL), u = new THREE.Mesh(chassis[i===0?0:i===this.n-1?2:1], um); for (const m of [b, u]) { m.castShadow = m.receiveShadow = true; o.add(m); } if (!i) { const p = new Geo(); p.tube([-.5, 3.95, -3], [0, 4.7, -2.3], .03, .03, 5); p.tube([.5, 3.95, -3], [0, 4.7, -2.3], .03, .03, 5); p.tube([0, 4.7, -2.3], [0, 5.5, -3], .03, .03, 5); p.box(0, 5.52, -3, .85, .03, .05); p.box(0, 3.95, -4, .7, .12, 1.6); o.add(new THREE.Mesh(p.build(), um)); } scene.add(o); this.cars.push(o); }

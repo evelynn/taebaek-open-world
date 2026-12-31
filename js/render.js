@@ -55,15 +55,27 @@ export class Render {
           float z=texture2D(tD,vUv).r;
           float viewZ=uNF.x/(1.-z*(1.-uNF.x/uNF.y));
           float dz=abs((A.g+A.b/255.)*260.-viewZ);
-          A.r=mix(A.r,1.,smoothstep(.025+.012*viewZ,.09+.065*viewZ,dz)); float lum=dot(c*uExp*texture2D(tE,vec2(.5)).g,vec3(.33)); float ao=mix(1.,A.r,.92-.30*smoothstep(.35,1.3,lum)); c*=mix(vec3(ao),vec3(1.),vec3(.10,.06,.03)*(1.-ao)); } if(uRays>.5 && uSunS.z>.01){
+          A.r=mix(A.r,1.,smoothstep(.025+.012*viewZ,.09+.065*viewZ,dz)); float lum=dot(c*uExp*texture2D(tE,vec2(.5)).g,vec3(.33)); float ao=mix(1.,A.r,.92-.30*smoothstep(.35,1.3,lum)); c*=mix(vec3(ao),vec3(1.),vec3(.10,.06,.03)*(1.-ao)); }
+        // Only the presets with a depth attachment can check sun visibility.
+        float sunVisibility=1.;
+        if(uRays>.5 && uSunS.z>.01){
+          vec2 edge=abs(uSunS.xy-.5);
+          if(max(edge.x,edge.y)<.50) {
+            vec2 dx=vec2(2.5/uRes.x,0.);
+            vec2 dy=vec2(0.,2.5/uRes.y);
+            vec4 depths=vec4(texture2D(tD,uSunS.xy+dx).r,texture2D(tD,uSunS.xy-dx).r,
+                             texture2D(tD,uSunS.xy+dy).r,texture2D(tD,uSunS.xy-dy).r);
+            vec4 viewZ=uNF.x/(1.-depths*(1.-uNF.x/uNF.y));
+            sunVisibility=dot(smoothstep(vec4(.75),vec4(.96),viewZ/uNF.y),vec4(.25));
+          }
           // Optical path length to the first visible surface.
           float z=texture2D(tD,vUv).r;
-          float dist=uNF.x/max(1.-z+uNF.x/uNF.y,.000001);
+          float dist=uNF.x/max(1.-z*(1.-uNF.x/uNF.y),.000001);
           float scatter=1.-exp(-min(220.,dist)*(.015+uHaze*.048));
-          vec2 dv=(uSunS.xy-vUv)*vec2(.92)/18.; float jj=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715)))); vec2 q=vUv+dv*jj; vec3 ac=vec3(0.); float ww=1.; for(int i=0;i<18;i++){ vec3 s=texture2D(tDiffuse,clamp(q,.001,.999)).rgb; float l=dot(s,vec3(.3,.6,.1)); ac+=min(s,vec3(3.5))*smoothstep(.55,1.9,l)*ww; ww*=.94; q+=dv; } vec2 sd=(uSunS.xy-vUv)*vec2(uRes.x/uRes.y,1.); c+=ac/18.*uSunS.z*.089*scatter*exp(-dot(sd,sd)*1.6); } c=max(c,0.)*uExp*texture2D(tE,vec2(.5)).g; c=film(c); float l=dot(c,vec3(.2126,.7152,.0722)); c=max(mix(vec3(l),c,uSat*mix(.90,1.,smoothstep(.01,.12,l))),0.); c=mix(c,c*vec3(1.022,1.,.973),uWarm*smoothstep(.15,.9,l));
+          vec2 dv=(uSunS.xy-vUv)*vec2(.92)/18.; float jj=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715)))); vec2 q=vUv+dv*jj; vec3 ac=vec3(0.); float ww=1.; for(int i=0;i<18;i++){ vec3 s=texture2D(tDiffuse,clamp(q,.001,.999)).rgb; float l=dot(s,vec3(.3,.6,.1)); ac+=min(s,vec3(3.5))*smoothstep(.55,1.9,l)*ww; ww*=.94; q+=dv; } vec2 sd=(uSunS.xy-vUv)*vec2(uRes.x/uRes.y,1.); c+=ac/18.*uSunS.z*.114*mix(.21,1.,sunVisibility)*scatter*exp(-dot(sd,sd)*1.6); } c=max(c,0.)*uExp*texture2D(tE,vec2(.5)).g; c=film(c); float l=dot(c,vec3(.2126,.7152,.0722)); c=max(mix(vec3(l),c,uSat*mix(.90,1.,smoothstep(.01,.12,l))),0.); c=mix(c,c*vec3(1.022,1.,.973),uWarm*smoothstep(.15,.9,l));
         // Colour the low sun and its haze by projected angle. Luminance
         // gates the effect so buildings and dark silhouettes stay opaque.
-        float sunlit=uWarm*min(uSunS.z,1.);
+        float sunlit=uWarm*min(uSunS.z,1.)*sunVisibility;
         vec2 fromSun=(vUv-uSunS.xy)*vec2(uRes.x/uRes.y,1.);
         float radius2=dot(fromSun,fromSun);
         float flare=sunlit*exp(-radius2*5.);
@@ -84,6 +96,12 @@ export class Render {
         c+=vec3(.005,.009,.016)*bounce*uSnow;
         c=mix(c,vec3(l),uWet*middle*daylight*.09);
         c+=vec3(.003,.004,.006)*shade*uWet*(1.-.55*daylight);
+        // Increase midtone separation without clipping bright sky or the night floor.
+        float yGrade=clamp(dot(c,vec3(.2126,.7152,.0722)),0.,1.);
+        float roll=(yGrade-.43)*(1.-yGrade);
+        c*=1.+roll*mix(.21,.43,daylight)*(1.-.42*uHaze);
+        float chroma=clamp(max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b)),0.,1.);
+        c=mix(vec3(dot(c,vec3(.2126,.7152,.0722))),c,1.+.15*daylight*(1.-chroma)*(1.-uSnow));
         float v=dot(d,d); c*=1.-v*uVig*1.7; c=mix(c,vec3(.45,.02,.01),uHurt*smoothstep(.05,.45,v)); c=oetf(clamp(c,0.,1.)); float g=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453); c+=(g-.5)*.005; gl_FragColor=vec4(c*(1.-uFade),1.); }` });
     this.fr = 0; this.setQuality(q);
   }
@@ -224,6 +242,6 @@ export class Render {
       m.unproject.value.copy(c.projectionMatrixInverse);
       m.tC.value = this.rt.texture; m.tAO.value = this.aoA.texture; m.tG.value = this.giA.texture; m.tE.value = this.exA ? this.exA.texture : null; m.uE.value = exp; m.uGk.value = this.giK ?? 1; this.pass(this.cmpM, this.cmp); lit = this.cmp; } } else u.uAO.value = 0;
     let src = lit; if (T) { const t = this.hA; this.hA = this.hB; this.hB = t; const m = this.taaM.uniforms; m.tC.value = lit.texture; m.tD.value = this.rt.depthTexture; m.tH.value = this.hB.texture; this.hN++; m.uB.value = this.hN <= 1 ? 1 : still ? Math.max(1 / this.hN, .035) : Math.max(1 / this.hN, .085); m.uG.value = still ? 1.6 : 1.15; this.pass(this.taaM, this.hA); src = this.hA; this.pVP.copy(this.cVP); this.pCam.copy(c.position); this.pQ.copy(c.quaternion); c.clearViewOffset(); }
-    this.meter(dt, exp); if (this.bloom) { const nn = G.uNight.value; this.bloom.strength = .22 + .26 * nn; this.bloom.threshold = 1.6 - .55 * nn; } if (this.bloom) this.bloom.render(r, null, src, dt, false); u.tDiffuse.value = src.texture; this.pass(this.final, null);
+    this.meter(dt, exp); if (this.bloom) { const nn = G.uNight.value; this.bloom.strength = .19 + .215*nn + .09*u.uHaze.value; this.bloom.threshold = 1.72 - .63*nn; } if (this.bloom) this.bloom.render(r, null, src, dt, false); u.tDiffuse.value = src.texture; this.pass(this.final, null);
   }
 }

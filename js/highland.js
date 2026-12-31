@@ -176,7 +176,12 @@ export function highland(game,sky,R) {
     hour=Number(dial.value)/60;
     clock();
   };
-  dial.onchange=()=>{sky.lj=null;sky.force=1;};
+  dial.onchange=()=>{
+    // A time jump invalidates the previous sky, exposure and temporal samples.
+    sky.lj=null;
+    sky.force=1;
+    R.hN=R.exN=0;
+  };
   $('pano-save').onclick=()=>{
     playback(false);
     capture=true;
