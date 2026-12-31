@@ -1,3 +1,4 @@
+import {correctBends,tangentField} from './bends.js';
 import {localStreets,streetUses} from './localStreets.js';
 // world.js — loads the Taebaek data set and answers spatial questions about it
 import { correctStreets, correctBuildings } from './mapCorrections.js';
@@ -39,12 +40,10 @@ export async function loadWorld(progress, yieldFrame) {
   G.uWorld.value.set(W.x0, W.z0, W.x1 - W.x0, W.z1 - W.z0);
   { const t = new THREE.DataTexture(new Uint8Array(vp.d.buffer, vp.d.byteOffset, vp.d.byteLength), vp.w, vp.h); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; G.uVeg.value = t; W.veg = vp; }
   W.land = lp; const F = new Float32Array(fp.w * fp.h); for (let i = 0; i < F.length; i++) F[i] = (fp.d[i * 4] * 256 + fp.d[i * 4 + 1]) / 32 - Y0; W.far = { w: fp.w, h: fp.h, d: F };
-  correctStreets(W); localStreets(W);
+  correctStreets(W); localStreets(W); correctBends(W);
   correctBuildings(W, heightAt);
   // ---- roads: segments in a hash grid
-  W.roads.forEach((r, i) => { r.i = i; const p = r.p, P = []; for (let k = 0; k < p.length; k += 2) P.push([p[k], p[k + 1]]); for (let q = 0; q < 2; q++) { // ease the corners of the surveyed centre line
-      if (P.length < 3) break; const O = [P[0]]; for (let k = 1; k < P.length - 1; k++) { const A = P[k - 1], B = P[k], C = P[k + 1], l1 = Math.hypot(B[0] - A[0], B[1] - A[1]), l2 = Math.hypot(C[0] - B[0], C[1] - B[1]), t1 = Math.min(.3, 5 / (l1 || 1)), t2 = Math.min(.3, 5 / (l2 || 1)); O.push([lerp(B[0], A[0], t1), lerp(B[1], A[1], t1)], [lerp(B[0], C[0], t2), lerp(B[1], C[1], t2)]); } O.push(P[P.length - 1]); P.length = 0; P.push(...O); }
-    r.p = P; r.s = [0]; for (let k = 1; k < P.length; k++) r.s.push(r.s[k - 1] + Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1])); r.len = r.s[r.s.length - 1]; r.maj = 'tpm'.includes(r.c); r.lanes = r.c === 't' || r.c === 'p' ? 2 : 1; r.walk = r.maj ? r.walkWidth ?? 2.5 : 0; });
+  W.roads.forEach(prepareRoad);
   W.inc = W.nodes.map(() => []); W.roads.forEach(r => { W.inc[r.a].push([r, 1]); W.inc[r.b].push([r, -1]); }); W.over = W.roads.filter(r => r.dk); W.roads = W.roads.filter(r => !r.dk); W.roads.forEach((r, i) => { r.i = i; }); W.over.forEach((r, i) => { r.i = 9000 + i; }); for (const r of W.over) { r.ta = r.tb = 0; r.walk = 0; }
   streetUses(W.roads);
   const C = 24; W.rg = new Map(); const push = (m, x, z, v) => { const k = x + z * 4096; let a = m.get(k); if (!a) m.set(k, a = []); a.push(v); };
@@ -148,7 +147,22 @@ export function groundAt(x, z, y = 1e4) {
   for (const p of platsAt(x, z)) { const py = p.f ? p.f(x, z) : p.y; if (y > py - 1.1 && !(p.hi && y > 9e3) && polyD(p.p, x, z) < (p.hi ? .03 : 0)) h = Math.max(h, py); }
   return h;
 }
-export function polyAt(r, d) { const s = r.s; let k = 1; while (k < s.length - 1 && s[k] < d) k++; const a = r.p[k - 1], b = r.p[k], L = s[k] - s[k - 1] || 1, t = clamp((d - s[k - 1]) / L); return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), (b[0] - a[0]) / L, (b[1] - a[1]) / L]; }
+export function prepareRoad(r,i) { r.i = i; const p = r.p, P = []; for (let k = 0; k < p.length; k += 2) P.push([p[k], p[k + 1]]); for (let q = 0; q < 2; q++) { // ease the corners of the surveyed centre line
+      if (P.length < 3) break; const O = [P[0]]; for (let k = 1; k < P.length - 1; k++) { const A = P[k - 1], B = P[k], C = P[k + 1], l1 = Math.hypot(B[0] - A[0], B[1] - A[1]), l2 = Math.hypot(C[0] - B[0], C[1] - B[1]), t1 = Math.min(.3, 5 / (l1 || 1)), t2 = Math.min(.3, 5 / (l2 || 1)); O.push([lerp(B[0], A[0], t1), lerp(B[1], A[1], t1)], [lerp(B[0], C[0], t2), lerp(B[1], C[1], t2)]); } O.push(P[P.length - 1]); P.length = 0; P.push(...O); }
+    r.p = P; r.s = [0]; for (let k = 1; k < P.length; k++) r.s.push(r.s[k - 1] + Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1])); r.len = r.s[r.s.length - 1]; if(P.length>2 && !r.dk) r.dirs=tangentField(r); r.maj = 'tpm'.includes(r.c); r.lanes = r.c === 't' || r.c === 'p' ? 2 : 1; r.walk = r.maj ? r.walkWidth ?? 2.5 : 0; }
+export function polyAt(r,d) {
+  const s=r.s;
+  let k=1;
+  while(k<s.length-1 && s[k]<d) k++;
+  const a=r.p[k-1], b=r.p[k], L=s[k]-s[k-1]||1, t=clamp((d-s[k-1])/L);
+  const x=lerp(a[0],b[0],t), z=lerp(a[1],b[1],t), T=r.dirs;
+  if(T) {
+    const i=2*k, dx=lerp(T[i-2],T[i],t), dz=lerp(T[i-1],T[i+1],t);
+    const len=Math.sqrt(dx*dx+dz*dz);
+    if(len>.001) return [x,z,dx/len,dz/len];
+  }
+  return [x,z,(b[0]-a[0])/L,(b[1]-a[1])/L];
+}
 
 /** Every house stands on its own levelled plot. The floor follows the street it opens on, the cut and fill run out within a few metres,
  *  and roads, rivers and the railway keep their surveyed height. */
