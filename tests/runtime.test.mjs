@@ -49,3 +49,21 @@ test('import map and stylesheet references resolve to checked-in files', () => {
     if(!path.endsWith('/')) assert.ok(readFileSync(new URL('../'+path,import.meta.url)).length,path);
   }
 });
+
+import { openAt, shopHours, trafficTarget } from '../js/hours.js';
+test('shop hours, midnight, critical services and opening boundaries', () => {
+  const food={type:'shop',kind:'food'};
+  assert.equal(openAt(food,9.49),false);
+  assert.equal(openAt(food,9.5),true);
+  assert.equal(shopHours(food,22).next,'내일 09:30');
+  assert.equal(shopHours(food,0).next,'오늘 09:30');
+  for (const kind of ['heal','stay','car']) assert.ok(openAt({type:'shop',kind},3));
+  assert.ok(openAt({type:'shop',kind:'goods',name:'GS25 황지점'},3));
+  assert.ok(openAt({type:'market'},2));
+});
+test('rush hour interpolates and wraps at midnight', () => {
+  assert.equal(trafficTarget(100,7.5),93);
+  assert.equal(trafficTarget(100,8),100);
+  assert.equal(trafficTarget(100,23.999),25);
+  assert.equal(trafficTarget(100,24),25);
+});

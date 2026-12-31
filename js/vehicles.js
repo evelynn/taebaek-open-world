@@ -1,3 +1,4 @@
+import { trafficTarget } from './hours.js';
 // vehicles.js — driving model, traffic, police, train
 import { carsOverlap, slotFits } from './parking.js';
 import { TYPES, Fleet, decodeModel } from './cars.js';
@@ -93,7 +94,7 @@ export class Traffic {
   pt(R, dir, d, o) { const q = polyAt(R, dir > 0 ? d : R.len - d), tx = q[2] * dir, tz = q[3] * dir; return [q[0] - tz * o, q[1] + tx * o, tx, tz]; }
   choose(v) { return choose(this, v); }
   /** cars on the move at this hour */
-  want() { return Math.round(this.n * [.25, .2, .2, .2, .25, .35, .55, .85, 1, .9, .85, .9, 1, .95, .9, .9, .95, 1, 1, .9, .75, .6, .45, .3][(this.hour ?? 14) | 0]); }
+  want() { return trafficTarget(this.n,this.hour ?? 14); }
   place(v) { seat(this, v); }
   update(dt, pl, peds) { flow(this, dt, pl, peds); }
 }

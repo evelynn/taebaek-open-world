@@ -1,3 +1,4 @@
+import { openAt as OPEN } from './hours.js';
 // town.js — how full the streets are and what people are about: shop streets by day, the market early and before supper, buses, doors, a chat;
 // nobody ever appears where the camera could see it happen
 import { clamp, lerp } from './core.js';
@@ -26,7 +27,7 @@ export function plan(C, px, pz, wet) { if (!C.sv) survey(C); const h = C.hour ??
 const pickW = (r, L, f) => { let t = 0; for (const p of L) t += p.f = f(p); if (!(t > 0)) return null; t *= r(); for (const p of L) if ((t -= p.f) <= 0) return p; return null; };
 /** where a shop is entered: a step outside the door and a step inside */
 function door(s) { if (s.dr !== undefined) return s.dr; let b = null, bd = 2.3; for (const q of W.cellOf(W.bg, s.x, s.z)) { const P = q.p; for (let i = 0; i < P.length; i++) { const u = P[i], v = P[(i + 1) % P.length], ex = v[0] - u[0], ez = v[1] - u[1], l = Math.hypot(ex, ez); if (l < 1.6) continue; const t = clamp(((s.x - u[0]) * ex + (s.z - u[1]) * ez) / (l * l), .8 / l, 1 - .8 / l), x = u[0] + ex * t, z = u[1] + ez * t, d = Math.hypot(s.x - x, s.z - z); if (d < bd) { bd = d; b = [x, z, -ez / l, ex / l]; } } } if (!b) return s.dr = null; const o = [b[0] + b[2] * .75, b[1] + b[3] * .75]; return s.dr = free(o[0], o[1], heightAt(o[0], o[1]), [], .3) ? { o, i: [b[0] - b[2] * .9, b[1] - b[3] * .9] } : null; }
-const OPEN = (s, h) => s.kind === 'food' ? h > 9.5 && h < 22 : s.kind === 'market' || s.kind === 'goods' ? h > 7 && h < 20.5 : s.kind === 'play' ? h > 11 && h < 24 : h > 8.5 && h < 19.5;
+
 const near = (C, P, f) => (W.spots || []).filter(s => Math.abs(s.x - P.x) < 72 && Math.abs(s.z - P.z) < 72 && f(s));
 
 /** one more person: round a corner, beyond sight, out of a shop; after a cut simply where people would be */

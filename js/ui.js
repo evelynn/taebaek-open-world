@@ -1,3 +1,4 @@
+import { shopHours } from './hours.js';
 import {prepareRoute,directions} from './guidance.js';
 import { events } from './seasonScenes.js';
 // ui.js — HUD, panels, touch controls
@@ -76,10 +77,27 @@ export class UI {
     this.h(B, '층별 안내', '방문할 점포를 선택하세요.');
     for (const t of spot.tenants) {
       const floor = t.floor < 0 ? '지하 ' + Math.abs(t.floor) : t.floor;
-      this.row(B, t.name, floor + '층', '방문', () => visit({ ...t, x: spot.x, z: spot.z }));
+      const hours=shopHours(t,this.g.sky.hour);
+      this.row(B, t.name, floor + '층 · '+hours.label, hours.open?'방문':'영업시간', () => visit({ ...t, x: spot.x, z: spot.z }));
     }
   }
-  shop(s, items) { this.show('shop'); const B = $('body'), g = this.g; B.textContent = ''; this.h(B, s.name, `가진 돈 ${won(g.money)}원 · 체력 ${Math.round(g.hp)}`); for (const it of items) this.row(B, it[0], it[3] + (it[2] ? ` · 체력 +${it[2]}` : ''), it[1] ? won(it[1]) + '원' : '확인', () => { if (g.buy(it, s) && this.open === 'shop') this.shop(s, items); }, it[1] > g.money); if (s.type === 'shop' && !['bank', 'heal', 'stay', 'bath', 'play'].includes(s.kind)) { B.append(el('h3', '', '일거리')); this.row(B, s.kind === 'food' ? '배달 한 건' : '심부름 한 건', '시간 안에 도착하면 웃돈이 붙습니다', '배달 시작', () => { this.close(); g.deliver(s); }); } }
+  closedShop(s,hours) {
+    this.show('shop');
+    const B=$('body'), g=this.g;
+    B.textContent='';
+    this.h(B,s.name,'영업 종료 · 게임 내 영업시간 '+hours.label);
+    const busy=!!g.noTravel() || g.mode!=='foot' || !!g.story.lock;
+    this.row(B,hours.next+' 개점',busy?'자유롭게 걸어 다닐 때 기다릴 수 있습니다.':'게임 시간을 개점 시각으로 옮깁니다.','기다리기',()=>{
+      if (g.noTravel() || g.mode!=='foot' || g.story.lock) return;
+      if (hours.tomorrow) g.sky.day++;
+      g.sky.hour=hours.start;
+      g.sky.force=2;
+      g.crowd.ar=g.crowd.pl=null;
+      g.save();
+      g.visitShop(s);
+    },busy);
+  }
+  shop(s, items) { this.show('shop'); const B = $('body'), g = this.g; B.textContent = ''; this.h(B, s.name, `${shopHours(s,g.sky.hour).label} · 가진 돈 ${won(g.money)}원 · 체력 ${Math.round(g.hp)}`); for (const it of items) this.row(B, it[0], it[3] + (it[2] ? ` · 체력 +${it[2]}` : ''), it[1] ? won(it[1]) + '원' : '확인', () => { if (g.buy(it, s) && this.open === 'shop') this.shop(s, items); }, it[1] > g.money); if (s.type === 'shop' && !['bank', 'heal', 'stay', 'bath', 'play'].includes(s.kind)) { B.append(el('h3', '', '일거리')); this.row(B, s.kind === 'food' ? '배달 한 건' : '심부름 한 건', '시간 안에 도착하면 웃돈이 붙습니다', '배달 시작', () => { this.close(); g.deliver(s); }); } }
   bus(B, s) {
     const g=this.g;
     this.h(B,s.name,'모의 순환 노선 · 승차 시 1,500원 · 도착하면 자동 승차 · F로 대기 취소 또는 다음 정류장 하차 요청');
