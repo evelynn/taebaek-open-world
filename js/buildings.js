@@ -80,6 +80,7 @@ if(st>22.5){ float s=step(.5,fract(p.x/.62)); dc=mix(base,vec3(.60,.58,.53),s*st
   float fine=1.-smoothstep(.012,.115,pw);
   ro=clamp(ro+(.095*(.5-dt.b)+.09*pores+.032*(nA.g-.5))*fine+.035*min(1.,grain),.09,.99);
   dc*=1.-.13*pores*fine;
+  float age=ag>.01?mix(.03,1.,ag*ag)*(.75+.5*h11(seed*17.3)):.06+.94*pow(h11(seed*17.3),1.5);
   // Lime render chalks towards the parapet. Fired clay stays warm in the pores.
   float lime=(1.-step(4.5,st))*(bk?0.:1.)*(1.-smoothstep(.10,.34,me));
   float chalk=lime*age*smoothstep(.18,1.,p.y/max(H,1.))*(.3+.7*nA.r);
@@ -110,7 +111,7 @@ if(st>22.5){ float s=step(.5,fract(p.x/.62)); dc=mix(base,vec3(.60,.58,.53),s*st
     dc*=1.-.08*edgeRun*(1.-smoothstep(.08,1.1,below))*md;
   }
   // years of weather: black run-off from the parapet, rain splash at the foot, worn paint
-  float age=ag>.01?mix(.03,1.,ag*ag)*(.75+.5*h11(seed*17.3)):.06+.94*pow(h11(seed*17.3),1.5); float topy=g0+(fl-1.)*fh; float run=texture2D(uNoise,vec2(p.x*.62+seed*9.,p.y*.020)).a*.55+texture2D(uNoise,vec2(p.x*2.9,p.y*.045+seed)).r*.45; float up=st<.5?smoothstep(2.2,.0,topy-p.y):smoothstep(5.5,-.4,topy-p.y); dc*=mix(vec3(1.),vec3(.50,.51,.48),smoothstep(.50,.74,run+up*.10)*up*age*.52*step(st,4.5)); dc*=mix(1.,.80+.30*nC.a,.6*step(st,4.5));
+  float topy=g0+(fl-1.)*fh; float run=texture2D(uNoise,vec2(p.x*.62+seed*9.,p.y*.020)).a*.55+texture2D(uNoise,vec2(p.x*2.9,p.y*.045+seed)).r*.45; float up=st<.5?smoothstep(2.2,.0,topy-p.y):smoothstep(5.5,-.4,topy-p.y); dc*=mix(vec3(1.),vec3(.50,.51,.48),smoothstep(.50,.74,run+up*.10)*up*age*.52*step(st,4.5)); dc*=mix(1.,.80+.30*nC.a,.6*step(st,4.5));
   float spl=smoothstep(1.05,.0,p.y+(nB.r-.5)*.9)*step(0.,p.y); dc=mix(dc,dc*vec3(.58,.54,.47),spl*(.40+.45*age)); dc=mix(dc,${glc('#5a6340')}*.8,smoothstep(.62,.80,nB.r+spl*.18)*spl*.55*(1.-uSeason.w)*step(st,4.5));
   if(st<1.5&&!bk&&p.y>0.){ float pl=smoothstep(.700,.715,texture2D(uNoise,p*.17+so).a*.7+dt.b*.22+age*.08); dc=mix(dc,vec3(.33,.32,.30)*(.6+.8*dt.b),pl*.85); }
   float top=g0+(fl-1.)*fh; dc*=1.-.28*smoothstep(.45,.0,abs(p.y-top+.05))*nC.r;

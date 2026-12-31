@@ -188,7 +188,7 @@ function trainChassis(engine, last) {
   } else {
     for (const s of [-1,1]) for(const dir of [-1,1]) {
       g.box(s*1.28,.974,dir*9.12,.147,.045,.465);
-      g.box(s*1.42,1.88,dir*8.83,.024,.146,.017);
+      g.box(s*1.411,1.88,dir*8.83,.018,.146,.017);
     }
   }
   return g;

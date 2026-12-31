@@ -74,3 +74,44 @@ test('train bodies clear platforms, expose wheels and follow the rail in both di
   };
   assert.ok(noseAtRoof(coach) - noseAtRoof(engine) > .5);
 });
+
+test('only coupled train ends extend to the centre of the gap', () => {
+  const train = new Train(new T.Scene(), {});
+  const ends = train.cars.map(car => {
+    const chassis = car.children[1].geometry;
+    chassis.computeBoundingBox();
+    const {min,max} = chassis.boundingBox;
+    assert.ok(chassis.attributes.position.array.every(Number.isFinite));
+    assert.ok(min.x >= -1.43 && max.x <= 1.43);
+    return [-min.z,max.z];
+  });
+  assert.ok(ends[0][1] < 10 && ends.at(-1)[0] < 10);
+  for (let i=1;i<ends.length;i++) {
+    const overlap = ends[i-1][0] + ends[i][1] - train.L;
+    assert.ok(overlap >= 0 && overlap < .04);
+  }
+  assert.equal(train.cars[1].children[1].geometry,train.cars[3].children[1].geometry);
+});
+
+test('taxi sign and emergency light shells fit the roof and have closed ends', async () => {
+  const { Fleet } = await import('../js/cars.js');
+  const scene = new T.Scene();
+  const parts = Fleet.prototype.extra.call({scene}, 'sedan', {}, 1);
+  for (const key of ['taxi','red','blue']) {
+    const geom = parts[key].geometry;
+    const p = geom.attributes.position;
+    assert.ok(p.array.every(Number.isFinite));
+    geom.computeBoundingBox();
+    const {min,max} = geom.boundingBox;
+    assert.ok(min.y>1.4 && max.y<1.61 && min.x>-.56 && max.x<.56);
+    const edges=new Map(), vertex=i=>[p.getX(i),p.getY(i),p.getZ(i)].join(',');
+    for (let i=0; i<geom.index.count; i+=3) {
+      const tri = [0,1,2].map(j=>vertex(geom.index.getX(i+j)));
+      for (let j=0;j<3;j++) {
+        const edge=[tri[j],tri[(j+1)%3]].sort().join('|');
+        edges.set(edge,(edges.get(edge)||0)+1);
+      }
+    }
+    assert.ok(edges.size>0 && [...edges.values()].every(n=>n===2));
+  }
+});
