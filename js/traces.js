@@ -59,14 +59,14 @@ export class Footprints {
     const snow=G.uSnow.value>.26 && rd>-.15;
     if(!snow && G.uWet.value<.42) return;
     const s=Math.sin(f.yaw),c=Math.cos(f.yaw);
-    const slope=Math.tan(f.sl||0);
+    const slope=Math.tan(f.sl||0), bank=Math.tan(f.bank||0);
     const h=groundAt(f.x,f.z,f.y+.12);
     if(Math.abs(h-f.y)>.075 || Math.abs(slope)>.62) return;
     const g=this.mesh.geometry, {position,stamp,uv}=g.attributes;
     const base=4*(this.count++%this.cap);
     for(let i=0;i<4;i++) {
       const u=(i%2?1:-1)*.082*k, v=(i<2?-.105:.205)*k;
-      position.setXYZ(base+i,f.x+c*u+s*v,h+.018+v*slope,f.z-s*u+c*v);
+      position.setXYZ(base+i,f.x+c*u+s*v,h+.018+v*slope+u*bank,f.z-s*u+c*v);
       uv.setX(base+i,side*(i%2?1:-1));
       stamp.setXYZ(base+i,this.time,snow?1:0,snow?.55*clamp(rd+.7):.37);
     }

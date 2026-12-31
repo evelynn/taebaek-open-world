@@ -64,3 +64,26 @@ test('walkers load clear of an obstruction while clear positions stay put', () =
     assert.deepEqual([g.pl.x,g.pl.z],blocked ? [4,6] : [0,0]);
   }
 });
+
+test('soles follow side slopes but reject a sharp kerb', async () => {
+  const {Gait}=await import('../js/people_gait.js');
+  const pose={ft:{},b:{k:1,o:{position:{y:0}}},gy:(x,z)=>.1*x+.2*z};
+  const f=Gait.prototype.plant.call(pose,'l',0,0,0,true);
+  assert.ok(Math.abs(Math.tan(f.bank)-.1)<1e-6);
+  assert.ok(Math.abs(Math.tan(f.sl)-.2)<1e-6);
+  pose.gy=x=>x>0?.15:0;
+  assert.equal(Gait.prototype.plant.call(pose,'l',0,0,0,true).bank,0);
+});
+test('tyre traces stay bounded and do not join jumps or car changes', () => {
+  const g=fixture();
+  g.scene={add:noop};
+  g.skid=g.skids();
+  g.car={y:0};
+  for(let i=0;i<2000;i++) g.skidMark(0,0,i*.5,0,1,-.32);
+  assert.equal(g.skid.g.drawRange.count,6*g.skid.n);
+  const before=g.skid.i;
+  g.skidMark(0,0,0,0,1,-.32);
+  g.car={y:0};
+  g.skidMark(0,0,.5,0,1,-.32);
+  assert.equal(g.skid.i,before);
+});

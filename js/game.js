@@ -87,11 +87,59 @@ export class Game {
   particles() { const n = 260, g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3).fill(-999), 3)); g.setAttribute('a', new THREE.BufferAttribute(new Float32Array(n * 4), 4)); const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...G }, vertexShader: 'attribute vec4 a; varying vec4 v; void main(){ v=a; vec4 p=viewMatrix*vec4(position,1.); gl_Position=projectionMatrix*p; gl_PointSize=a.y*620./max(1.,-p.z); }', fragmentShader: 'varying vec4 v; uniform vec3 uFogA,uSunCol; void main(){ float r=length(gl_PointCoord-.5)*2.; float k=smoothstep(1.,.1,r)*v.x; if(k<.004)discard; vec3 c=v.z<.5?(uFogA*1.05+uSunCol*.12):v.z<1.5?vec3(4.,1.8,.5):(uFogA*.8+uSunCol*.1)*vec3(.75,.62,.48); gl_FragColor=vec4(c,k); }' }); const p = new THREE.Points(g, m); p.frustumCulled = false; p.renderOrder = 940; this.scene.add(p); return { g, n, i: 0, p: Array.from({ length: n }, () => ({ l: 0 })) }; }
   puff(x, y, z, o = {}) { const P = this.part, q = P.p[P.i++ % P.n]; Object.assign(q, { x, y, z, vx: (Math.random() - .5) * (o.s || 1), vy: o.vy ?? .5, vz: (Math.random() - .5) * (o.s || 1), l: o.l || 1, L: o.l || 1, r: o.r || .4, k: o.k || 0, g: o.g || 0, a: o.a || .4 }); }
   stepParts(dt) { const P = this.part, a = P.g.attributes.position.array, b = P.g.attributes.a.array; P.p.forEach((q, i) => { if (q.l > 0) { q.l -= dt; q.vy -= q.g * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; const t = q.l / q.L; a[i * 3] = q.x; a[i * 3 + 1] = q.y; a[i * 3 + 2] = q.z; b[i * 4] = q.a * t; b[i * 4 + 1] = q.k === 1 ? q.r : q.r * (2 - t); b[i * 4 + 2] = q.k; } else a[i * 3 + 1] = -999; }); P.g.attributes.position.needsUpdate = P.g.attributes.a.needsUpdate = true; }
-  skids() { const n = 700, g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 12), 3)); g.setAttribute('al', new THREE.BufferAttribute(new Float32Array(n * 4), 1)); const I = []; for (let i = 0; i < n; i++) I.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 2, i * 4 + 1, i * 4 + 3); g.setIndex(I); const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -9, vertexShader: 'attribute float al; varying float v; void main(){ v=al; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }', fragmentShader: 'varying float v; void main(){ gl_FragColor=vec4(.012,.012,.013,v); }' })); m.frustumCulled = false; m.renderOrder = 15; this.scene.add(m); return { g, n, i: 0, last: [null, null] }; }
-  skidMark(k, x, z, dx, dz, al) { const S=this.skid;
-    let L=S.last[k];
-    if(L && (L.owner!==this.car || Math.hypot(L.x-x,L.z-z)>4)) L=S.last[k]=null;
-    if (al < .05) { S.last[k] = null; return; } const w = .11, y = groundAt(x,z,this.car.y+.55) + .025, A = [x - dz * w, y, z + dx * w], B = [x + dz * w, y, z - dx * w]; if (L && Math.hypot(L.x - x, L.z - z) > .25) { const i = S.i++ % S.n, p = S.g.attributes.position.array, a = S.g.attributes.al.array; p.set([...L.A, ...L.B, ...A, ...B], i * 12); a[i * 4] = a[i * 4 + 1] = L.al; a[i * 4 + 2] = a[i * 4 + 3] = al; S.g.attributes.position.needsUpdate = S.g.attributes.al.needsUpdate = true; S.last[k] = { x, z, A, B, al, owner:this.car }; } else if (!L) S.last[k] = { x, z, A, B, al, owner:this.car }; }
+  skids() {
+    // A single ring buffer shared by dry braking marks and compacted snow.
+    const n=700, g=new THREE.BufferGeometry(), indices=[];
+    for(const name of ['position','trace'])
+      g.setAttribute(name,new THREE.BufferAttribute(new Float32Array(n*12),3).setUsage(THREE.DynamicDrawUsage));
+    for(let i=0;i<n*4;i+=4) indices.push(i,i+1,i+2,i+2,i+1,i+3);
+    g.setIndex(indices);
+    g.setDrawRange(0,0);
+    const m=new THREE.Mesh(g,new THREE.ShaderMaterial({
+      transparent:true,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,
+      polygonOffsetFactor:-5,polygonOffsetUnits:-9,uniforms:{clock:G.uTime,snow:G.uSnow},
+      vertexShader:`attribute vec3 trace;
+        varying vec3 mark;
+        void main(){mark=trace;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`,
+      fragmentShader:`varying vec3 mark;
+        uniform float clock,snow;
+        void main(){
+          float edge=1.-smoothstep(.72,1.,abs(mark.z));
+          float age=clock-mark.y;
+          float ice=step(mark.x,0.);
+          float alpha=abs(mark.x)*edge;
+          if(ice>.5){
+            alpha*=smoothstep(.24,.84,snow)*(1.-smoothstep(12.,42.,age));
+            alpha*=.73+.27*cos(14.*mark.z);
+          }else alpha*=1.-smoothstep(95.,160.,age);
+          gl_FragColor=vec4(mix(vec3(.012,.012,.013),vec3(.085,.116,.15),ice),alpha);
+        }`
+    }));
+    m.frustumCulled=false;
+    m.renderOrder=15;
+    this.scene.add(m);
+    return {g,n,i:0,last:[null,null]};
+  }
+  skidMark(k,x,z,dx,dz,al) {
+    const S=this.skid;
+    if (!Number.isFinite(al) || Math.abs(al)<.05) { S.last[k]=null; return; }
+    const L=S.last[k], now=G.uTime.value;
+    const gap=L ? Math.hypot(L.x-x,L.z-z) : Infinity;
+    const join=L && L.owner===this.car && gap<=4 && L.al*al>0 && now-L.time<1;
+    if (join && gap<.25) return;
+    const w=.11, h=this.car.y+.55;
+    const A=[x-dz*w,0,z+dx*w], B=[x+dz*w,0,z-dx*w];
+    for (const v of [A,B]) v[1]=groundAt(v[0],v[2],h)+.025;
+    if (join && Math.abs(L.A[1]-A[1])<.15+gap*.65) {
+      const i=(S.i++%S.n)*4, {position,trace}=S.g.attributes;
+      position.array.set([...L.A,...L.B,...A,...B],i*3);
+      trace.setXYZ(i,L.al,L.time,-1); trace.setXYZ(i+1,L.al,L.time,1);
+      trace.setXYZ(i+2,al,now,-1); trace.setXYZ(i+3,al,now,1);
+      position.needsUpdate=trace.needsUpdate=true;
+      S.g.setDrawRange(0,6*Math.min(S.i,S.n));
+    }
+    S.last[k]={x,z,A,B,al,owner:this.car,time:now};
+  }
   // ---------------------------------------------------------- start
   begin(cont) { const d = this.saved; if (!cont) { this.money = 50000; this.hp = 100; this.quest = 0; this.stamps.clear(); this.lampGot.clear(); this.hat = 0; this.best = undefined; this.lookO = {}; this.style({}); this.story.restore(null); } const h = W.home; this.pl.tp(h[0], h[1], h[2]); this.cy = this.pl.yaw; this.mode = 'foot'; this.car = null; this.story.stand('suv', { x: h[0], z: h[1] }, { c: '#7e1a1c' }); this.story.stand('sedan', { x: h[0], z: h[1] }, { c: '#dfe0e0' }); for (const [x, z, y] of this.lmk.busBays || []) { const v = makeVehicle('bus', x, z, y); v.parked = v.keep = 1; this.traffic.parked.push(v); this.traffic.idx(v); } if (cont && d) this.apply(d); if (!(cont && d)) this.snapCam(); this.refill(); this.ui.start(); this.ui.zone('태백', '강원특별자치도 · 해발 ' + Math.round(this.pl.y + W.Y0) + 'm'); this.next(); }
   next() { if (this.story.run) return; if (this.story.cur) return this.story.guide(); const Q = [['황지연못까지 걸어가 보세요', 'pond'], ['차를 한 대 타 보세요', null], ['산업전사위령탑에서 시내를 내려다보세요', 'tower'], ['태백역 승강장에서 기차를 타 보세요', 'platform'], ['광부의 안전등 20개와 명소 도장 14개를 모아 보세요', null]]; const q = Q[Math.min(this.quest, 4)]; this.ui.goal(q[0]); this.map.clearWay(); if (q[1]) { const s = W.spots.find(s => s.type === q[1]); if (s) this.map.setWay(s.x, s.z, s.name); } }
@@ -381,7 +429,8 @@ export class Game {
       for (let i=0;i<2;i++) {
         const u=(i?-1:1)*v.T.tr/2;
         const x=v.x+s*rear+k*u,z=v.z+k*rear-s*u;
-        this.skidMark(i,x,z,v.vx/(v.sp||1),v.vz/(v.sp||1),al);
+        const packed=down && snow>.28 && v.sp>.35 && (snow>.65 || roadD(x,z)>-.2);
+        this.skidMark(i,x,z,s,k,packed ? -(.32+.35*al) : al);
         if (!down) continue;
         if (spray>.02 && Math.random()<dt*28) {
           this.puff(x,v.y+.095,z,{l:.24+spray*.30,r:.18+.24*spray,a:.19*spray,vy:.7+spray,g:2,s:1.9});
