@@ -100,14 +100,86 @@ export class Traffic {
 }
 
 // ---------------------------------------------------------------- the train
+// Horizontal sections in metres: rail height, half width, front and rear
+// extents, then corner setbacks across and along the car. +Z leads the train.
+// Keep the body inside the previous platform and coupler clearances.
+const engineSections = [
+  [.80,1.27,9.48,9.65,.24,.32],
+  [1.02,1.39,9.69,9.77,.25,.38],
+  [1.32,1.42,9.80,9.80,.23,.42],
+  [1.79,1.42,9.76,9.80,.22,.44],
+  [2.01,1.42,9.57,9.80,.21,.42],
+  [3.02,1.40,9.11,9.80,.22,.31],
+  [3.12,1.40,9.16,9.80,.22,.31],
+  [3.43,1.36,9.13,9.78,.22,.29],
+  [3.68,1.11,8.91,9.65,.19,.24],
+  [3.84,.87,8.74,9.54,.16,.18],
+  [3.86,.62,8.68,9.49,.13,.15]
+];
+const coachSections = [
+  [.89,1.18,9.80,9.80,.12,.20],
+  [1.05,1.35,9.92,9.92,.17,.21],
+  [1.24,1.42,9.95,9.95,.19,.24],
+  [2.85,1.42,9.95,9.95,.19,.24],
+  [3.06,1.39,9.94,9.94,.18,.23],
+  [3.24,1.31,9.91,9.91,.18,.22],
+  [3.40,1.16,9.87,9.87,.16,.20],
+  [3.54,.93,9.81,9.81,.14,.19],
+  [3.63,.63,9.76,9.76,.11,.16],
+  [3.68,.29,9.72,9.72,.08,.12]
+];
+function trainShell(engine) {
+  const g=new Geo();
+  const rings=(engine ? engineSections : coachSections).map(([y,x,front,rear,w,d])=>{
+    const back=engine ? .13 : w, inset=engine ? .16 : d;
+    return [
+      [-x,y,-rear+inset],[-x,y,front-d],[-x+w,y,front],[x-w,y,front],
+      [x,y,front-d],[x,y,-rear+inset],[x-back,y,-rear],[-x+back,y,-rear]
+    ];
+  });
+  for(let i=1;i<rings.length;i++) {
+    const lo=rings[i-1], hi=rings[i];
+    for(let j=0;j<lo.length;j++) {
+      const k=(j+1)%lo.length;
+      g.quad(lo[j],lo[k],hi[k],hi[j]);
+    }
+  }
+  for(const [ring,dir] of [[rings[0],-1],[rings[rings.length-1],1]]) {
+    const mid=[0,ring[0][1],0];
+    for(let j=0;j<ring.length;j++) {
+      const k=(j+1)%ring.length;
+      g.tri(mid,ring[dir>0?j:k],ring[dir>0?k:j],[0,dir,0]);
+    }
+  }
+  return g.build();
+}
+function trainChassis() {
+  const g=new Geo();
+  // Wheel centres follow the track gauge. The two pivots match Train.update.
+  for(const pivot of [-6.6,6.6]) {
+    for(const z of [pivot-1.1,pivot+1.1]) {
+      for(const side of [-1,1]) {
+        const x=side*.7175;
+        g.tube([x-.08,.46,z],[x+.08,.46,z],.46,.46,20,true);
+      }
+      g.tube([-.99,.46,z],[.99,.46,z],.11,.11,8,true);
+    }
+    g.box(0,.76,pivot,.58,.18,1.45);
+    for(const side of [-1,1]) g.box(side*.93,.59,pivot,.10,.135,1.38);
+  }
+  g.box(0,.85,0,1.10,.095,9.42);
+  g.box(0,.55,0,.86,.235,3.34);
+  return g;
+}
+
 export class Train {
   constructor(scene, rail) {
     this.rail = rail; this.d = 300; this.dir = 1; this.v = 0; this.wait = 0; this.n = 5; this.L = 20.6; this.stops = []; const mat = (c1, c2, loco) => std({ color: 0xffffff, roughness: .38, metalness: .25 }, { key: 'train' + loco, vhead: 'varying vec3 vO,vN2;', vert: 'vO=position; vN2=normal;', head: 'varying vec3 vO,vN2;', color: `{ vec3 p=vO,n=normalize(vN2); float px=max(length(fwidth(p)),.001),a=px*.8; vec3 c=${glc(c1)}; vec3 b=${glc(c2)}; float w=0.; float ax=abs(p.x);
       if(${loco}>.5){ c=mix(b,c,smoothstep(-a,a,p.y-1.25)); c=mix(c,${glc('#d8a51f')},1.-smoothstep(.05-a,.05+a,abs(p.y-1.28))); if(abs(n.x)>.6){ float g=min(min(p.y-1.9,2.75-p.y),min(1.05-abs(p.z-7.2),1.)); w=smoothstep(-a,a,g); float v=step(abs(p.z+.6),5.4)*step(1.75,p.y)*step(p.y,2.9); c=mix(c,c*.55,v*step(.5,fract(p.y/.09))*smoothstep(.05,.015,px)); } if(n.z>.4){ w=smoothstep(-a,a,min(min(p.y-2.05,2.95-p.y),1.12-ax)-.0)*(1.-(1.-smoothstep(.03,.03+a,ax))); float hl=smoothstep(.15,.13,min(length(vec2(ax-.95,p.y-1.05)),length(vec2(p.x,p.y-3.25)))); c=mix(c,vec3(.8),hl); totalEmissiveRadiance+=hl*vec3(1.,.95,.82)*(1.5+uNight*9.); } }
       else { float st=smoothstep(-a,a,min(p.y-1.72,2.78-p.y)); c=mix(c,b,st); c=mix(c,${glc('#c8402c')},1.-smoothstep(.035-a,.035+a,abs(p.y-1.60))); if(abs(n.x)>.6){ float u=fract((p.z+9.)/1.9)-.5; float g=min(min(p.y-1.86,2.66-p.y),min(.74-abs(u*1.9),8.0-abs(p.z))); w=smoothstep(-a,a,g); float dr=max(abs(abs(p.z)-9.15)-.42,abs(p.y-1.95)-1.0); c=mix(c,b*.7,smoothstep(a,-a,dr)); w=max(w,smoothstep(a,-a,max(abs(abs(p.z)-9.15)-.24,abs(p.y-2.3)-.38))); } }
       if(p.y<.92){ c=vec3(.03,.032,.035); roughnessFactor=.8; } c=mix(c,vec3(.02,.026,.03),w); roughnessFactor=mix(roughnessFactor,.05,w); metalnessFactor*=1.-w; totalEmissiveRadiance+=w*vec3(1.,.86,.62)*(.04+uNight*1.25)*step(${loco},.5); float d=texture2D(uNoise,p.zy*.12).r; c*=mix(.8,1.,smoothstep(.9,1.8,p.y+d*.5)); diffuseColor.rgb=c; }` });
-    const prof = (len, loco) => { const g = new Geo(), P = []; const W2 = 1.42, pts = [[W2 - .12, .35], [W2 - .02, .75], [W2, 1.2], [W2, 2.7], [W2 - .10, 3.15], [W2 - .42, 3.55], [W2 - .95, 3.78], [0, 3.86]], ring = [...pts, ...pts.slice(0, -1).reverse().map(p => [-p[0], p[1]])], nz = 18; for (let k = 0; k <= nz; k++) { const t = k / nz, z = -len / 2 + t * len; const e = loco ? sstep(len / 2 - 1.5, len / 2, z) : 0; P.push(ring.map(([x, y]) => [x * (1 - e * .16), y - e * Math.max(0, y - 1.7) * .22, z])); } const nm = (i, j) => { const a = ring[Math.max(0, j - 1)], b = ring[Math.min(ring.length - 1, j + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[1] - a[1]) / l, -(b[0] - a[0]) / l, 0]; }; for (let k = 0; k < nz; k++) for (let j = 0; j < ring.length - 1; j++) { const i = g.v(P[k][j], nm(k, j)); g.v(P[k + 1][j], nm(k + 1, j)); g.v(P[k + 1][j + 1], nm(k + 1, j + 1)); g.v(P[k][j + 1], nm(k, j + 1)); g.i.push(i, i + 2, i + 1, i, i + 3, i + 2); } for (const [k, s] of [[0, -1], [nz, 1]]) { const c = g.v([0, 2, P[k][0][2]], [0, 0, s]); const i0 = g.n; P[k].forEach(p => g.v(p, [0, 0, s])); for (let j = 0; j < ring.length - 1; j++) s > 0 ? g.i.push(c, i0 + j, i0 + j + 1) : g.i.push(c, i0 + j + 1, i0 + j); g.i.push(...(s > 0 ? [c, i0 + ring.length - 1, i0] : [c, i0, i0 + ring.length - 1])); } return g.build(); };
-    const under = new Geo(); for (const z of [-6.6, 6.6]) { for (const q of [-1.1, 1.1]) for (const s of [-1, 1]) under.tube([s * .66, .46, z + q], [s * .80, .46, z + q], .46, .46, 18, true); under.box(0, .52, z, 1.05, .16, 1.7); } under.box(0, .55, 0, .9, .28, 3.2); const um = std({ color: 0x24262a, roughness: .7, metalness: .4 }, { key: 'std' }); this.cars = []; const mL = mat('#e6e4dc', '#1c3f78', '1.'), mC = mat('#e8e6de', '#27508a', '0.'), gL = prof(19.6, true), gC = prof(19.9, false), gu = under.build(); mL.side = mC.side = THREE.DoubleSide;
+    const under = trainChassis();
+    const um = std({ color: 0x24262a, roughness: .7, metalness: .4 }, { key: 'std' }); this.cars = []; const mL = mat('#e6e4dc', '#1c3f78', '1.'), mC = mat('#e8e6de', '#27508a', '0.'), gL = trainShell(true), gC = trainShell(false), gu = under.build(); mL.side = mC.side = THREE.DoubleSide;
     for (let i = 0; i < this.n; i++) { const o = new THREE.Group(), b = new THREE.Mesh(i ? gC : gL, i ? mC : mL), u = new THREE.Mesh(gu, um); for (const m of [b, u]) { m.castShadow = m.receiveShadow = true; o.add(m); } if (!i) { const p = new Geo(); p.tube([-.5, 3.95, -3], [0, 4.7, -2.3], .03, .03, 5); p.tube([.5, 3.95, -3], [0, 4.7, -2.3], .03, .03, 5); p.tube([0, 4.7, -2.3], [0, 5.5, -3], .03, .03, 5); p.box(0, 5.52, -3, .85, .03, .05); p.box(0, 3.95, -4, .7, .12, 1.6); o.add(new THREE.Mesh(p.build(), um)); } scene.add(o); this.cars.push(o); }
     this.track = -2.1;
   }

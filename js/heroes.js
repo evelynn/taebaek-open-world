@@ -38,10 +38,44 @@ function sculpt(parent,material,origin,draw) {
 }
 
 const gold=0xffcc69, ice=0x8bffff, rose=0xffbac0, ink=0x28192e;
-const width=y=>97*sqrt(Math.max(0,1-((y-5)/115)**2))*(1-.19*clamp((-y-32)/66));
-const depth=y=>104*sqrt(Math.max(0,1-((y-5)/115)**2));
-const chin=y=>24*clamp((-y-53)/57)**2;
-const surface=(x,y)=>chin(y)+depth(y)*sqrt(Math.max(0,1-(x/width(y))**2));
+// Cross sections in head space (height, half-width, front, back).
+// The jaw turns forward below the ears while the cranium continues behind them.
+const headSections=[
+  [-110,0,56,56],[-107,16,70,36],[-98,34,78,13],
+  [-83,51,82,-18],[-65,63,86,-46],[-44,73,89,-76],
+  [-22,78,92,-96],[0,80,95,-105],[25,81,96,-107],
+  [51,78,92,-103],[76,70,83,-91],[96,55,64,-73],
+  [111,36,41,-49],[118,18,20,-27],[120,0,-4,-4]
+];
+function section(y,i) {
+  let j=1;
+  while(j<headSections.length-1 && y>headSections[j][0]) j++;
+  const a=headSections[j-1], b=headSections[j];
+  return lerp(a[i],b[i],clamp((y-a[0])/(b[0]-a[0])));
+}
+const mound=(x,y)=>Math.exp(-x*x-y*y);
+function headShape(f) {
+  const width=y=>section(y,1)*(f ? .976-.085*clamp((-y-28)/65) : 1+.055*clamp((-y-36)/48));
+  // Keep the eyes, mouth and brows on the same surface used by the skin mesh.
+  function front(x,y,c) {
+    const nose=(f?10:12)*mound(x/11,(y+42)/12)+6*mound(x/9,(y+24)/28);
+    const cheek=4*mound((Math.abs(x)-41)/23,(y+40)/17);
+    const orbit=4*mound((Math.abs(x)-33)/20,(y+15)/14);
+    const lips=3*mound(x/22,(y+67)/9);
+    const z=section(y,2), mid=(z+section(y,3))*.5;
+    return mid+(z-mid)*c*(1+.29*(1-c*c))+c*(nose+cheek+lips-orbit);
+  }
+  const surface=(x,y)=>front(x,y,sqrt(Math.max(0,1-(x/Math.max(.01,width(y)))**2)));
+  function point(u,v) {
+    // Spend more of the same horizontal samples near the nose.
+    const q=tau*(u-.5), a=q-.60*sin(q);
+    const y=5+115*sin((v-.5)*PI), x=width(y)*sin(a), c=cos(a);
+    if(c>=0) return [x,y,front(x,y,c)];
+    const back=section(y,3);
+    return [x,y,back+.5*(section(y,2)-back)*(1+c)];
+  }
+  return {point,surface};
+}
 
 export function traveller(body) {
   const f=body.fem, head=body.b.head, neck=body.b.neck;
@@ -57,35 +91,36 @@ export function traveller(body) {
     return m;
   };
   const centre=[0,60,-4];
+  const {point,surface}=headShape(f);
   part(head,centre,(patch,oval)=>{
-    patch(40,26,(u,v)=>{
-      const y=5+115*sin((v-.5)*PI),a=tau*(u-.5);
-      return [width(y)*sin(a),y,chin(y)+depth(y)*cos(a)];
-    },(u,v)=>{
+    patch(48,38,point,(u,v)=>{
       const blush=Math.exp(-((Math.abs(u-.5)-.091)**2/.0011+(v-.37)**2/.0026));
       return skin.clone().lerp(color(0xf07a7a),blush*.51).multiplyScalar(.84+.22*sin(PI*v));
     });
     for(const side of [-1,1]) {
-      oval(side*91,-21,-2,14,23,12,skin);
-      oval(side*95,-21,6,7,13,6,0xd9837a);
-      oval(side*95,-43,6,5,6,5,gold,7,4);
-      if(f) oval(side*95,-58,6,4,11,4,ice,5,2);
+      oval(side*77,-19,-6,12,25,14,skin);
+      oval(side*82,-19,3,7,13,6,0xd9837a);
+      oval(side*81,-43,4,5,6,5,gold,7,4);
+      if(f) oval(side*81,-58,4,4,11,4,ice,5,2);
       patch(12,1,(u,v)=>{
-        const x=side*(17+48*u),y=(f?17:10)+sin(PI*u)*6+(f?0:7)*u+v*(4-2*u);
+        const x=side*(13+44*u),y=(f?17:10)+sin(PI*u)*6+(f?0:7)*u+v*(4-2*u);
         return [x,y,surface(x,y)+1.8];
       },ink);
     }
-    oval(0,-43,93,6,8,8,skin.clone().lerp(color(0xef9380),.24));
   });
   // The neck overlaps both the chin and the coat at full head rotation.
   part(neck,[0,0,0],(patch,oval)=>{
-    oval(0,43,16,38,99,45,skin,16);
+    patch(20,8,(u,v)=>{
+      const angle=tau*u, base=(1-v)**3;
+      const rx=(f?34:39)+19*base+5*v**3, rz=(f?38:43)+12*base;
+      return [rx*sin(angle),-39+176*v,rz*cos(angle)+33*v-8];
+    },skin);
     for(let i=0;i<3;i++) patch(28,5,(u,v)=>{
-      const a=u*tau,r=100+13*sin(v*PI)-i*6;
-      return [r*sin(a),-57+i*24+v*32+10*sin(a+i*.6),r*cos(a)-7];
+      const a=u*tau,r=96+9*sin(v*PI)-i*8;
+      return [r*sin(a),-55+i*25+v*32+9*sin(a+i*.6)-17*cos(a),r*.88*cos(a)+6];
     },(u,v)=>i===0 && v<.21?gold:v<.21?hem:silk);
-    oval(-47,-16,98,17,22,9,gold,6,2);
-    oval(-47,-16,104,11,16,6,gem,6,2);
+    oval(-41,-24,82,17,22,9,gold,6,2);
+    oval(-41,-24,88,11,16,6,gem,6,2);
   });
   // Eye drawings wrap the cheek in three dimensions. Reproject after a blink
   // rather than flattening the entire eye into the curved skin.
@@ -94,7 +129,7 @@ export function traveller(body) {
     for(const side of [-1,1]) {
       const h=f?15:12;
       const lid=(u,v)=>{
-        const x=side*(13+51*u),y=-22+5*u+Math.sin(PI*u)**.72*((2*h-1)*v-h+3);
+        const x=side*(11+45*u),y=-22+5*u+Math.sin(PI*u)**.72*((2*h-1)*v-h+3);
         return [x,y,surface(x,y)+2];
       };
       patch(18,5,lid,(u,v)=>v>.84?0xc6bdcf:0xfffcfa);
@@ -102,7 +137,7 @@ export function traveller(body) {
         const a=x+sin(u*tau)*w*v,b=y+cos(u*tau)*h*v;
         return [a,b,surface(a,b)+d];
       },tint);
-      const x=side*37, start=offset();
+      const x=side*33, start=offset();
       disc(x,-17,h-1,h,3,ink);
       disc(x,-17,h-3,h-2,4,(u,v)=>color(f?0x6b2055:0x103f70).lerp(color(f?0xffab63:ice),clamp(.25-.82*cos(u*tau)*v)));
       disc(x,-14,5,h*.53,5,0x180f2a);
@@ -125,6 +160,8 @@ export function traveller(body) {
   });
   eyes.castShadow=false;
   const vertices=eyes.geometry.attributes.position,rest=vertices.array.slice();
+  // Store the offsets once, so a blink needs only one projection per vertex.
+  for(let i=0;i<rest.length;i+=3) rest[i+2]-=surface(rest[i],rest[i+1]);
   vertices.setUsage(THREE.DynamicDrawUsage);
   let last=-Infinity;
   function express() {
@@ -135,7 +172,7 @@ export function traveller(body) {
     last=code;
     for(let i=0;i<rest.length;i+=3) {
       let x=rest[i],y=rest[i+1];
-      const z=rest[i+2]-surface(x,y);
+      const z=rest[i+2];
       if(y<-55) y+=smile*(x*x/55)-talk*clamp((-66-y)/3)*8;
       else {
         if((i>=irisRanges[0][0] && i<irisRanges[0][1]) || (i>=irisRanges[1][0] && i<irisRanges[1][1])) { x+=dx; y+=dy; }
@@ -153,33 +190,38 @@ export function traveller(body) {
   const lockShade=(u,v)=>new THREE.Color(.66,.68,.80).multiplyScalar(
     .63+.44*sin(u*PI)+.97*Math.exp(-(((v-.52+.09*u)/.061)**2))+.36*(u>.78));
   const hair=sculpt(head,hairMat,centre,(patch,oval)=>{
-    patch(36,17,(u,v)=>{
-      const a=tau*(u-.5),q=v*((f?2.35:2.20)-1.07*clamp((cos(a)-.18)*1.45));
-      return [105*sin(a)*sin(q),132*cos(q),-10+118*cos(a)*sin(q)];
+    const hairline=a=> {
+      const front=clamp((cos(a)-.33)/.51);
+      return lerp((f?2.38:2.22)+.10*cos(a),1.25,front*front*(3-2*front));
+    };
+    // Carry both styles over the skull. The sides drop behind the jaw,
+    // leaving the face exposed between the temples.
+    patch(40,18,(u,v)=>{
+      const a=tau*(u-.5), t=v*hairline(a);
+      return [91*sin(a)*sin(t),127*cos(t),-8+110*cos(a)*sin(t)];
     },0xffffff);
     for(let i=0;i<20;i++) {
-      const base=(i+.25)*tau/20,front=cos(base)>.63;
-      const length=front?(f?1.36:1.45)+.12*sin(2*i):(f?2.36:2.26)+.22*sin(i*3);
+      const base=(i+.25)*tau/20;
+      const length=hairline(base)+.08+.09*sin(i*3);
       patch(6,12,(u,v)=>{
-        const a=base+(u-.5)*.53*(1-v**4)+(f?-.21:.28)*sin(v*PI)+.12*v;
-        const t=.09+(length-.09)*v;
-        const r=sin(t)*(1.04+.064*sin(u*PI))+(f?0:.15)*v**6;
-        return [105*r*sin(a),132*cos(t)+5*sin(PI*u)+6*sin(i)+(f?0:17)*v**4,-9+116*r*cos(a)];
+        const a=base+(u-.5)*.49*(1-v**5)+(f?-.14:.21)*sin(v*PI)+.05*v;
+        const t=.04+(length-.04)*v;
+        const r=sin(t)*(1.025+.052*sin(u*PI))+(f?.04:.11)*v**6;
+        return [92*r*sin(a),130*cos(t)+4*sin(PI*u)+3*sin(i)+(f?0:9)*v**4,-8+112*r*cos(a)];
       },lockShade);
     }
     for(const side of [-1,1]) {
-      // Temple locks and asymmetric swept bangs.
       patch(6,11,(u,v)=>{
-        const x=side*(80+18*sin(PI*v)+(u-.5)*26*(1-v**3));
-        return [x,77-(f?196:126)*v,39+22*sin(PI*v)+7*sin(PI*u)+19*v];
+        const x=side*(66+16*sin(PI*v*.86)+(u-.5)*27*(1-v**3));
+        return [x,78-(f?184:117)*v,32+19*sin(PI*v)+6*sin(PI*u)+12*v];
       },lockShade);
     }
     for(let i=0;i<7;i++) {
-      const end=(i-3)*25+6;
+      const end=(i-3)*21+4;
       patch(6,12,(u,v)=>{
-        const x=lerp(f?-39:35,end,v)+27*sin(v*PI)*(f?-1:1)+(u-.5)*47*(1-v**3);
-        const y=118-v*((f?109:104)+16*sin(i*3.6)-Math.abs(end)*.13);
-        const z=114*sqrt(Math.max(.01,1-(x/119)**2-((y-5)/150)**2))+4+6*sin(u*PI)+2*(i%2);
+        const x=lerp(f?-29:28,end,v)+17*sin(v*PI)*(f?-1:1)+(u-.5)*36*(1-v**3);
+        const y=113-v*((f?94:91)+13*sin(i*3.6)-Math.abs(end)*.08);
+        const z=107*sqrt(Math.max(.01,1-(x/103)**2-((y-3)/140)**2))+2+4*sin(u*PI)+2*(i%2);
         return [x,y,z];
       },lockShade);
     }
@@ -187,9 +229,9 @@ export function traveller(body) {
   parts.push(hair);
   const jewel=part(head,centre,(patch,oval)=>{
     const sign=f?1:-1;
-    oval(sign*85,35,76,13,20,15,gold,4,2);
-    oval(sign*88,35,89,7,13,5,gem,4,2);
-    oval(sign*74,47,98,4,7,4,gold,4,2);
+    oval(sign*72,35,69,13,20,15,gold,4,2);
+    oval(sign*75,35,82,7,13,5,gem,4,2);
+    oval(sign*63,47,85,4,7,4,gold,4,2);
     if(f) {
       oval(0,94,-104,41,33,35,silk);
       oval(0,104,-109,40,9,35,gold);
@@ -197,10 +239,10 @@ export function traveller(body) {
   });
   let pony;
   if(f) {
-    pony=sculpt(head,hairMat,[0,164,-117],patch=>{
+    pony=sculpt(head,hairMat,[0,154,-103],patch=>{
       for(let i=-2;i<=2;i++) patch(7,14,(u,v)=>{
-        const a=tau*u,r=26*(1+.38*sin(v*PI*2))*(1-v**6);
-        return [i*(13+12*sin(PI*v))+r*sin(a)+16*sin(v*6),-v*(375-13*i*i)+39*sin(PI*v*2),-r*cos(a)-58*sin(PI*v)-74*v];
+        const a=tau*u,r=(19+12*sin(PI*v))*(1-v**3);
+        return [i*(9+8*sin(PI*v))+r*sin(a)+13*sin(v*6),-v*(359-14*i*i)+20*sin(PI*v*2),-r*cos(a)-72*sin(PI*v)-49*v];
       },lockShade);
     });
     parts.push(pony);
