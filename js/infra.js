@@ -47,8 +47,30 @@ export class Roads {
               // A 3:4 chamfer follows both the kerb and each lowered driveway.
               Q(P(cur.i,cur.k-.021),P(prev.i,prev.k-.021),P(prev.lip,prev.k),P(cur.lip,cur.k),
                 [-.6*nx,.8,-.6*nz],[1,0],[[cur.d,0],[prev.d,0],[prev.d,.028],[cur.d,.028]]);
-              Q(P(cur.lip, cur.k), P(prev.lip, prev.k), P(prev.c, prev.k), P(cur.c, cur.k), [0, 1, 0], [1, 0], [[cur.d, .028], [prev.d, .028], [prev.d, .16], [cur.d, .16]]); { const K = [0, sty + (r.ta && d < r.ta + 5.5 || r.tb && d > r.len - r.tb - 2.5 ? 8 : 0)]; Q(P(cur.c, cur.k), P(prev.c, prev.k), P(prev.m), P(cur.m), [0, 1, 0], K, [[cur.d, .16], [prev.d, .16], [prev.d, prev.wm], [cur.d, cur.wm]]); Q(P(cur.m), P(prev.m), P(prev.e), P(cur.e), [0, 1, 0], K, [[cur.d, cur.wm], [prev.d, prev.wm], [prev.d, prev.wd - .11], [cur.d, cur.wd - .11]]); Q(P(cur.e, .006), P(prev.e, .006), P(prev.o, .006), P(cur.o, .006), [0, 1, 0], [1, 0], [[cur.d, .3], [prev.d, .3], [prev.d, .41], [cur.d, .41]]); } Q(P(cur.o), P(prev.o), P(prev.o, -.4), P(cur.o, -.4), [nx, 0, nz], [1, 0], [[cur.d, 0], [prev.d, 0], [prev.d, .4], [cur.d, .4]]); }
-          else if (cur && !prev || prev && !cur) { const e = cur || prev, g = C.at(x, z), P = (p, dy) => [p[0], heightAt(p[0], p[1]) + SIDE_H + dy, p[1]]; g.cur.aK = [1, 0]; const s = cur ? -1 : 1; { const L = .95, f = p => [p[0] + tx * s * L, p[1] + tz * s * L], a = f(e.i), b = f(e.o); if (roadD(a[0], a[1], r) > .3 && roadD(b[0], b[1], r) > .3) { const lo = p => [p[0], heightAt(p[0], p[1]) + .004, p[1]], ai = lo(a), bo = lo(b), I = P(e.i, 0), O = P(e.o, 0); g.face(I, O, bo, ai, [0, 1, 0], [[0, 0], [2, 0], [2, .9], [0, .9]]); g.face(I, ai, [ai[0], ai[1] - .2, ai[2]], P(e.i, -.25), [-nx, 0, -nz], [[0, .2], [.9, .2], [.9, 0], [0, 0]]); g.face(O, bo, [bo[0], bo[1] - .2, bo[2]], P(e.o, -.25), [nx, 0, nz], [[0, .2], [.9, .2], [.9, 0], [0, 0]]); } } g.quad(P(e.i, -.25), P(e.o, -.25), P(e.o, 0), P(e.i, 0), [tx * s, 0, tz * s], [[0, 0], [2, 0], [2, .2], [0, .2]]); g.quad(P(e.o, -.25), P(e.i, -.25), P(e.i, 0), P(e.o, 0), [tx * s, 0, tz * s], [[0, 0], [2, 0], [2, .2], [0, .2]]); }
+              Q(P(cur.lip, cur.k), P(prev.lip, prev.k), P(prev.c, prev.k), P(cur.c, cur.k), [0, 1, 0], [1, 0], [[cur.d, .028], [prev.d, .028], [prev.d, .16], [cur.d, .16]]); { const K = [0, sty + (r.ta && d < r.ta + 5.5 || r.tb && d > r.len - r.tb - 2.5 ? 8 : 0)]; Q(P(cur.c, cur.k), P(prev.c, prev.k), P(prev.m), P(cur.m), [0, 1, 0], K, [[cur.d, .16], [prev.d, .16], [prev.d, prev.wm], [cur.d, cur.wm]]); Q(P(cur.m), P(prev.m), P(prev.e,.006), P(cur.e,.006), [0, 1, 0], K, [[cur.d, cur.wm], [prev.d, prev.wm], [prev.d, prev.wd - .11], [cur.d, cur.wd - .11]]); Q(P(cur.e, .006), P(prev.e, .006), P(prev.o, .006), P(cur.o, .006), [0, 1, 0], [1, 0], [[cur.d, .3], [prev.d, .3], [prev.d, .41], [cur.d, .41]]); } Q(P(cur.o,.006), P(prev.o,.006), P(prev.o, -.4), P(cur.o, -.4), [nx, 0, nz], [1, 0], [[cur.d, 0], [prev.d, 0], [prev.d, .4], [cur.d, .4]]); }
+          else if (cur || prev) {
+            const e=cur||prev, g=C.at(x,z), s=cur?-1:1;
+            const P=(p,dy)=>[p[0],heightAt(...p)+SIDE_H+dy+lift,p[1]];
+            const top=[P(e.i,e.k-.021),P(e.lip,e.k),P(e.c,e.k),P(e.m,0),P(e.e,.006),P(e.o,.006)];
+            const offsets=[0,.028,.16,e.wm,e.wd-.11,e.wd];
+            const L=.95, f=p=>[p[0]+tx*s*L,p[1]+tz*s*L], a=f(e.i), b=f(e.o);
+            g.cur.aK=[1,0];
+            if (roadD(...a,r)>.3 && roadD(...b,r)>.3) {
+              const lo=p=>[p[0],heightAt(...p)+.004,p[1]], ai=lo(a), bo=lo(b);
+              const toe=d=>ai.map((v,k)=>v+(bo[k]-v)*d/e.wd);
+              for(let j=1;j<top.length;j++) {
+                const u=offsets[j-1], v=offsets[j];
+                g.face(top[j-1],top[j],toe(v),toe(u),[0,1,0],[[u,0],[v,0],[v,L],[u,L]]);
+              }
+              g.face(top[0],ai,[ai[0],ai[1]-.2,ai[2]],P(e.i,-.25),[-nx,0,-nz]);
+              g.face(top[5],bo,[bo[0],bo[1]-.2,bo[2]],P(e.o,-.25),[nx,0,nz]);
+            } else {
+              for(let j=1;j<top.length;j++) {
+                const l=top[j-1],h=top[j];
+                g.face([l[0],l[1]-.25,l[2]],[h[0],h[1]-.25,h[2]],h,l,[tx*s,0,tz*s]);
+              }
+            }
+          }
           prev = cur; } } }
     C.finish(12);
   }

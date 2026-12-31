@@ -119,6 +119,12 @@ export function traveller(body) {
       const a=u*tau,r=96+9*sin(v*PI)-i*8;
       return [r*sin(a),-55+i*25+v*32+9*sin(a+i*.6)-17*cos(a),r*.88*cos(a)+6];
     },(u,v)=>i===0 && v<.21?gold:v<.21?hem:silk);
+    // Turn the upper edge of each fold inward so the scarf stays closed from above.
+    for(let i=0;i<3;i++) patch(28,3,(u,v)=>{
+      const a=tau*u,r=96-i*8-(i===2?41:13)*v;
+      const y=-23+i*25+9*sin(a+i*.6)-17*cos(a);
+      return [r*sin(a),y-5*v+2.6*sin(v*PI),r*.88*cos(a)+6];
+    },silk);
     oval(-41,-24,82,17,22,9,gold,6,2);
     oval(-41,-24,88,11,16,6,gem,6,2);
   });

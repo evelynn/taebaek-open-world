@@ -153,7 +153,7 @@ function trainShell(engine) {
   }
   return g.build();
 }
-function trainChassis() {
+function trainChassis(engine, last) {
   const g=new Geo();
   // Wheel centres follow the track gauge. The two pivots match Train.update.
   for(const pivot of [-6.6,6.6]) {
@@ -169,6 +169,28 @@ function trainChassis() {
   }
   g.box(0,.85,0,1.10,.095,9.42);
   g.box(0,.55,0,.86,.235,3.34);
+  // Articulated ends meet halfway across each gap, clear of the driving cab.
+  for (const dir of [-1,1]) {
+    if ((engine && dir===1) || (last && dir===-1)) continue;
+    g.box(0,.83,dir*10.02,.22,.115,.30);
+    g.box(0,2.05,dir*10.01,.58,1.075,.302);
+    for (const z of [9.98,10.12,10.26]) g.box(0,2.05,dir*z,.616,1.106,.034);
+  }
+  if (engine) {
+    const front=(x,y)=>[x,y,9.57-(y-2.01)*.46/1.01+.012];
+    for(const x of [-1.12,0,1.12]) g.tube(front(x,2.05),front(x,2.95),.026,.026,6);
+    for(const y of [2.05,2.95]) g.tube(front(-1.12,y),front(1.12,y),.024,.024,6);
+    for(const s of [-1,1]) {
+      g.tube(front(.96*s,2.04),front(.45*s,2.245),.017,.017,5);
+      g.tube(front(.19*s,2.24),front(.81*s,2.29),.018,.018,5);
+      g.box(.82*s,1.47,9.796,.27,.041,.028);
+    }
+  } else {
+    for (const s of [-1,1]) for(const dir of [-1,1]) {
+      g.box(s*1.28,.974,dir*9.12,.147,.045,.465);
+      g.box(s*1.42,1.88,dir*8.83,.024,.146,.017);
+    }
+  }
   return g;
 }
 
@@ -176,11 +198,15 @@ export class Train {
   constructor(scene, rail) {
     this.rail = rail; this.d = 300; this.dir = 1; this.v = 0; this.wait = 0; this.n = 5; this.L = 20.6; this.stops = []; const mat = (c1, c2, loco) => std({ color: 0xffffff, roughness: .38, metalness: .25 }, { key: 'train' + loco, vhead: 'varying vec3 vO,vN2;', vert: 'vO=position; vN2=normal;', head: 'varying vec3 vO,vN2;', color: `{ vec3 p=vO,n=normalize(vN2); float px=max(length(fwidth(p)),.001),a=px*.8; vec3 c=${glc(c1)}; vec3 b=${glc(c2)}; float w=0.; float ax=abs(p.x);
       if(${loco}>.5){ c=mix(b,c,smoothstep(-a,a,p.y-1.25)); c=mix(c,${glc('#d8a51f')},1.-smoothstep(.05-a,.05+a,abs(p.y-1.28))); if(abs(n.x)>.6){ float g=min(min(p.y-1.9,2.75-p.y),min(1.05-abs(p.z-7.2),1.)); w=smoothstep(-a,a,g); float v=step(abs(p.z+.6),5.4)*step(1.75,p.y)*step(p.y,2.9); c=mix(c,c*.55,v*step(.5,fract(p.y/.09))*smoothstep(.05,.015,px)); } if(n.z>.4){ w=smoothstep(-a,a,min(min(p.y-2.05,2.95-p.y),1.12-ax)-.0)*(1.-(1.-smoothstep(.03,.03+a,ax))); float hl=smoothstep(.15,.13,min(length(vec2(ax-.95,p.y-1.05)),length(vec2(p.x,p.y-3.25)))); c=mix(c,vec3(.8),hl); totalEmissiveRadiance+=hl*vec3(1.,.95,.82)*(1.5+uNight*9.); } }
-      else { float st=smoothstep(-a,a,min(p.y-1.72,2.78-p.y)); c=mix(c,b,st); c=mix(c,${glc('#c8402c')},1.-smoothstep(.035-a,.035+a,abs(p.y-1.60))); if(abs(n.x)>.6){ float u=fract((p.z+9.)/1.9)-.5; float g=min(min(p.y-1.86,2.66-p.y),min(.74-abs(u*1.9),8.0-abs(p.z))); w=smoothstep(-a,a,g); float dr=max(abs(abs(p.z)-9.15)-.42,abs(p.y-1.95)-1.0); c=mix(c,b*.7,smoothstep(a,-a,dr)); w=max(w,smoothstep(a,-a,max(abs(abs(p.z)-9.15)-.24,abs(p.y-2.3)-.38))); } }
+      else { float st=smoothstep(-a,a,min(p.y-1.72,2.78-p.y)); c=mix(c,b,st); c=mix(c,${glc('#c8402c')},1.-smoothstep(.035-a,.035+a,abs(p.y-1.60))); if(abs(n.x)>.6){ float u=fract((p.z+9.)/1.9)-.5; float g=min(min(p.y-1.86,2.66-p.y),min(.74-abs(u*1.9),8.0-abs(p.z))); w=smoothstep(-a,a,g); float rim=abs(min(min(p.y-1.86,2.66-p.y),min(.74-abs(u*1.9),8.0-abs(p.z))));
+        c*=1.-.54*(1.-smoothstep(.015,.036+a,rim))*(1.-smoothstep(.025,.08,a));
+        w*=1.-.86*(1.-smoothstep(.013,.024+a,abs(p.y-2.42)))*(1.-smoothstep(.014,.052,a));
+        float dr=max(abs(abs(p.z)-9.15)-.42,abs(p.y-1.95)-1.0);
+        c*=1.-.64*(1.-smoothstep(.009,.026+a,abs(dr)))*(1.-smoothstep(.02,.075,a)); c=mix(c,b*.7,smoothstep(a,-a,dr)); w=max(w,smoothstep(a,-a,max(abs(abs(p.z)-9.15)-.24,abs(p.y-2.3)-.38))); } }
       if(p.y<.92){ c=vec3(.03,.032,.035); roughnessFactor=.8; } c=mix(c,vec3(.02,.026,.03),w); roughnessFactor=mix(roughnessFactor,.05,w); metalnessFactor*=1.-w; totalEmissiveRadiance+=w*vec3(1.,.86,.62)*(.04+uNight*1.25)*step(${loco},.5); float d=texture2D(uNoise,p.zy*.12).r; c*=mix(.8,1.,smoothstep(.9,1.8,p.y+d*.5)); diffuseColor.rgb=c; }` });
-    const under = trainChassis();
-    const um = std({ color: 0x24262a, roughness: .7, metalness: .4 }, { key: 'std' }); this.cars = []; const mL = mat('#e6e4dc', '#1c3f78', '1.'), mC = mat('#e8e6de', '#27508a', '0.'), gL = trainShell(true), gC = trainShell(false), gu = under.build(); mL.side = mC.side = THREE.DoubleSide;
-    for (let i = 0; i < this.n; i++) { const o = new THREE.Group(), b = new THREE.Mesh(i ? gC : gL, i ? mC : mL), u = new THREE.Mesh(gu, um); for (const m of [b, u]) { m.castShadow = m.receiveShadow = true; o.add(m); } if (!i) { const p = new Geo(); p.tube([-.5, 3.95, -3], [0, 4.7, -2.3], .03, .03, 5); p.tube([.5, 3.95, -3], [0, 4.7, -2.3], .03, .03, 5); p.tube([0, 4.7, -2.3], [0, 5.5, -3], .03, .03, 5); p.box(0, 5.52, -3, .85, .03, .05); p.box(0, 3.95, -4, .7, .12, 1.6); o.add(new THREE.Mesh(p.build(), um)); } scene.add(o); this.cars.push(o); }
+    const chassis = [trainChassis(true,false),trainChassis(false,false),trainChassis(false,true)].map(g=>g.build());
+    const um = std({ color: 0x24262a, roughness: .7, metalness: .4 }, { key: 'std' }); this.cars = []; const mL = mat('#e6e4dc', '#1c3f78', '1.'), mC = mat('#e8e6de', '#27508a', '0.'), gL = trainShell(true), gC = trainShell(false); mL.side = mC.side = THREE.DoubleSide;
+    for (let i = 0; i < this.n; i++) { const o = new THREE.Group(), b = new THREE.Mesh(i ? gC : gL, i ? mC : mL), u = new THREE.Mesh(chassis[i===0?0:i===this.n-1?2:1], um); for (const m of [b, u]) { m.castShadow = m.receiveShadow = true; o.add(m); } if (!i) { const p = new Geo(); p.tube([-.5, 3.95, -3], [0, 4.7, -2.3], .03, .03, 5); p.tube([.5, 3.95, -3], [0, 4.7, -2.3], .03, .03, 5); p.tube([0, 4.7, -2.3], [0, 5.5, -3], .03, .03, 5); p.box(0, 5.52, -3, .85, .03, .05); p.box(0, 3.95, -4, .7, .12, 1.6); o.add(new THREE.Mesh(p.build(), um)); } scene.add(o); this.cars.push(o); }
     this.track = -2.1;
   }
   setStops(a) { this.stops = a; }
