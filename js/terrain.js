@@ -133,8 +133,13 @@ uniform sampler2D uNrm,uSdf,uLand,uVeg;` + FOREST + `
         polished=trk*road*mid;
         voids=clamp(1.-.65*dA.a-.35*binder.a,0.,1.)*road;
         sealed=seal*road;
+        // Rotate the coarse normal back from the second scan's UV frame.
+        // Keep tyre-polished patches smoother than the aggregate at the edge.
+        vec2 coarse=mat2(.8,-.6,.6,.8)*(binder.xy-.5);
+        grain=grain*(.54+.46*near)+coarse*mid*(1.-lane)*(.64-.34*polished);
+        grain*=1.-.37*sealed;
         c=mix(c,as,road);
-        ro=mix(ro,clamp(.89-.135*polished-.07*dA.b+.14*voids-.20*sealed,.46,.99),road); bump=mix(bump,vec3(grain.x,0.,grain.y),road);
+        ro=mix(ro,clamp(.89-.17*polished-.085*dA.b+.14*voids-.21*sealed+.10*(.5-binder.b)*mid,.43,.99),road); bump=mix(bump,vec3(grain.x,0.,grain.y),road);
         float lf=dL.a*smoothstep(.70,.92,n2.a*.50+n1.r*.18+smoothstep(-.75,-.05,sd.r)*.36)*uSeason.z*mid; c=mix(c,leafA*.72,lf*road*.8); }
       { float lf=dL.a*smoothstep(.64,.84,n2.a*.52+n1.r*.28+smoothstep(1.4,.1,sd.a)*.20)*uSeason.z*mid*slab*.9; c=mix(c,leafA*.95,lf); bump=mix(bump,vec3(dL.x-.5,0.,dL.y-.5)*1.4,lf); }
       // --- contact shade where walls and kerbs meet the ground

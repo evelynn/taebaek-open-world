@@ -87,7 +87,15 @@ if(st>22.5){ float s=step(.5,fract(p.x/.62)); dc=mix(base,vec3(.60,.58,.53),s*st
   dc=mix(dc,vec3(.54,.50,.42),.18*chalk);
   if(bk) dc*=mix(vec3(1.055,.959,.915),vec3(.915,.825,.733),pores*fine);
   ro=mix(ro,.93,clamp(chalk*.37,0.,1.));
-  dk*=mix(.58,1.,fine);
+  // Mortar holds water longer than the fired brick face. Coated cladding
+  // sheds it. The glass pass below still writes its own specular finish.
+  float coating=smoothstep(.13,.57,me);
+  float clay=bk && p.y>=0. ? 1. : 0.;
+  float finish=mix(.12,.19,clay)+.15*coating;
+  float filmWall=uWet*clamp(.35+.53*pores+.21*nA.r,0.,1.);
+  ro=clamp(ro+(.07*pores-.13*dt.b)*clay*fine-finish*filmWall,.12,.98);
+  dc*=1.-filmWall*(.08+.14*clay)*(1.-coating);
+  dk*=mix(.32,1.,fine)*(1.-.46*coating)*(1.-.23*filmWall);
   nw=normalize(nw+(T*(dt.x-.5)+vec3(0.,dt.y-.5,0.))*dk*2.);
   if(len>1.2&&p.y>0.&&st<5.5){ float ce=min(p.x,len-p.x)+(dt.b-.5)*.012, sg=p.x<len*.5?-1.:1.; float rw_=.022+.02*h11(seed*31.); float ek=smoothstep(rw_+pw*.6,0.,ce)*smoothstep(.16,.03,pw); nw=normalize(nw+T*sg*ek*.95); dc=mix(dc,dc*1.12+.018,ek*.7); float chip=smoothstep(.70,.78,texture2D(uNoise,vec2(p.y*.37+seed*3.,seed*7.)).r*.7+texture2D(uNoise,vec2(p.y*1.3,ce*2.)).a*.3)*smoothstep(.05,.0,ce+(dt.b-.5)*.09+(dt.x-.5)*.05); if(st<2.5) dc=mix(dc,vec3(.36,.35,.33)*(.6+.8*dt.b),chip*.8*smoothstep(.05,.015,pw)); }
   // Masonry near the slab edge receives less sky. Tie the shadow and
