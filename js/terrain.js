@@ -39,8 +39,8 @@ function heightTextures() {
 // forest colours shared by the ground, the far mountains and the trees, so nothing pops where one hands over to the next
 export const FOREST = `
 vec3 forestTint(float n,float m){ // n: species patches, m: small variation
-  vec3 pine=mix(${glc('#1d2e1c')},${glc('#2f4426')},m);
-  vec3 sp=mix(${glc('#56702f')},${glc('#8fa04a')},m), su=mix(${glc('#273c22')},${glc('#465b33')},m), au=mix(mix(${glc('#5f4c33')},${glc('#8a7147')},m),mix(${glc('#674736')},${glc('#917c54')},m),smoothstep(.45,.7,n*.6+m*.4)), wi=mix(${glc('#4a3f36')},${glc('#6c5d50')},m);
+  vec3 pine=mix(${glc('#183025')},${glc('#36513b')},m);
+  vec3 sp=mix(${glc('#56702f')},${glc('#8fa04a')},m), su=mix(${glc('#273c22')},${glc('#465b33')},m), au=mix(mix(${glc('#6c4125')},${glc('#b78539')},m),mix(${glc('#733725')},${glc('#a95230')},m),smoothstep(.45,.7,n*.6+m*.4)), wi=mix(${glc('#4a3f36')},${glc('#6c5d50')},m);
   vec3 dec=sp*uSeason.x+su*uSeason.y+au*uSeason.z+wi*uSeason.w; return mix(pine,dec,smoothstep(.40,.50,n)); }`;
 export class Terrain {
   constructor(scene, renderer, q) {
@@ -99,6 +99,10 @@ uniform sampler2D uNrm,uSdf,uLand,uVeg;` + FOREST + `
       float rw2=fwidth(sd.r)+.012; float ragged=smoothstep(.30,.12,urb)*.5+.10; float road=smoothstep(rw2,-rw2,sd.r+(n3.r-.5)*.34*ragged+(n3.g-.5)*.12*ragged); 
       float polished=0., voids=0., sealed=0.;
       if(road>0.){ vec4 dA=det(2.,wp/1.2); float ag=dA.b; vec3 as=mix(${glc('#3b3b3b')},${glc('#53524f')},n1.r*.4+n2.a*.4+n0.a*.2); as*=(.54+1.12*dA.b)*mix(.56,1.08,dA.a)*1.22; float lnp=mod(-sd.r-.35,3.15); float trk=exp(-(((abs(lnp-1.55)-.80)/.28)*((abs(lnp-1.55)-.80)/.28))); float oil=exp(-(((lnp-1.55)/.30)*((lnp-1.55)/.30)))*smoothstep(.35,.7,n2.r); as*=1.+trk*.15*(.4+n2.a)-oil*.22*mid; as*=1.+(texture2D(uNoise,wp*5.3).r-.5)*.34*near; 
+        // Cooler new binder, warm silty edges and lighter exposed aggregate.
+        float loose=smoothstep(.46,.72,dA.b)*near*(1.-.65*trk);
+        as*=mix(vec3(.86,.919,1.02),vec3(1.04,1.01,.94),n1.a);
+        as=mix(as,as*vec3(1.14,1.10,1.05)+.007,loose*.62);
         // A second, rotated asphalt scan carries aggregate variation beyond the fine mip.
         vec4 binder=det(2.,rp/4.65+.17);
         float worn=smoothstep(.37,.68,n1.a*.46+n2.r*.54);
@@ -226,7 +230,10 @@ uniform sampler2D uNrm,uSdf,uLand,uVeg;` + FOREST + `
       /* foresters' blocks: pine and larch stand in compartments with fairly straight edges, broadleaf wood wanders in the gullies */
       vec2 bq=mat2(.94,.34,-.34,.94)*P/vec2(210.,150.); vec2 bi=floor(bq); float bh=h21(bi+5.); float nx=a.r*.50+b.r*.34+(bh-.5)*.26*step(.45,h21(bi+9.))+(i1-.5)*.10-vL*.05+.03;
       vec3 t=forestTint(nx,.18+.64*i1); t=mix(t,t*vec3(1.22,.88,.58),step(.70,i2)*uSeason.z*smoothstep(.42,.5,nx)*.8); t=mix(t,mix(${glc('#75603a')},${glc('#a78a55')},i1),uSeason.z*step(.62,bh)*smoothstep(.44,.50,nx)*.8);
-      vec3 c=t*mix(.66,.50,uSeason.z)*mix(.30,1.26,k1.x)*mix(.58,1.28,k2.x)*(.80+.40*c2.g)*(1.+.42*vL)*(.76+.48*w.r);
+      // Mix cool exposed stone into the steeper gullies, keeping the same snow mask.
+      float bedrock=smoothstep(.27,.55,1.-wn.y+.19*(w.g-.5)+.12*(c2.r-.5));
+      t=mix(t,mix(vec3(.072,.078,.085),vec3(.16,.148,.134),b.g),bedrock*.73);
+      vec3 c=t*mix(.66,.54,uSeason.z)*mix(.30,1.26,k1.x)*mix(.58,1.28,k2.x)*(.80+.40*c2.g)*(1.+.42*vL)*(.76+.48*w.r);
       wn=normalize(wn+(k1.yzw*.95+k2.yzw*.42)*(.45+.55*steep)+vec3(b.r-.5,0.,b.a-.5)*.34+vec3(c2.r-.5,0.,c2.a-.5)*.30*(1.-smoothstep(6.,20.,px)));
       { float cl=smoothstep(.655,.675,a.a+(c2.r-.5)*.10)*(1.-steep); vec4 dF=det(4.,vWP.xz/9.); c=mix(c,mix(vec3(.10,.115,.05)*uSeason.y+vec3(.085,.11,.045)*uSeason.x+vec3(.155,.130,.075)*uSeason.z+vec3(.17,.145,.10)*uSeason.w,vec3(.12,.10,.07),b.g*.6)*(.7+.5*dF.b),cl*.85); }
       { float tn=smoothstep(.12,.55,vT+(c2.r-.5)*.35); c=mix(c,mix(vec3(.17,.165,.15),vec3(.15,.13,.07),smoothstep(.45,.6,b.g))*(.7+.6*c2.g),tn); wn=normalize(mix(wn,wNorm(normal),tn*.8)); }

@@ -97,6 +97,9 @@ void body(inout vec3 c,inout float ro,inout float me,inout float cc,inout vec3 e
    float grazing=pow(1.-clamp(abs(dot(normalize(vCO-p),n)),0.,1.),3.);
    c*=1.-.14*grazing;
    c*=1.+.085*(fleck.r-.5)*detail;
+   float flake=smoothstep(.025,.20,dot(paint,vec3(.2126,.7152,.0722)));
+   me=mix(me,.24+.13*fleck.g,(1.-flake)*detail);
+   c*=mix(vec3(1.),vec3(.89,.97,1.09),grazing*(1.-flake)*.7);
  }
  float dirt=texture2D(uNoise,p.zy*.55+id*7.).r; float dl=smoothstep(uKind>1.5?.95:.70,.20,p.y)*(.30+uWet*.4+uSnow*.5)*dirt; c=mix(c,vec3(.16,.14,.12),dl*.55); ro=mix(ro,.8,dl*.5); cc*=1.-dl*.7;
 }`;
@@ -109,7 +112,9 @@ export const TYPES = {
   truck: { kind: 2, mass: 2.2, top: 33, acc: 4.2, name: '1톤 트럭', py: [.425, .655], inn: [2.30, .99, 1.88, 2.14], st: [1.22, -9, -9] },
   bus: { kind: 3, mass: 9, top: 25, acc: 2.4, name: '시내버스', py: [.545, 1.52], inn: [5.30, -5.32, 3.0, 5.0], st: [3.7, -9, -9] } };
 for (const k in TYPES) TYPES[k].key = k;
-const WCOL = `if(vPt<20.5){ diffuseColor.rgb=vec3(.013,.0132,.014)*(1.+.6*texture2D(uNoise,vO.yz*.8).r); roughnessFactor=.93; metalnessFactor=0.; } else if(vPt<21.5){ diffuseColor.rgb=vec3(.55,.56,.58); roughnessFactor=.27; metalnessFactor=.95; } else if(vPt<22.5){ diffuseColor.rgb=vec3(.12,.12,.125); roughnessFactor=.42; metalnessFactor=.8; } else if(vPt<23.5){ diffuseColor.rgb=vec3(.10); roughnessFactor=.5; metalnessFactor=.3; } else { diffuseColor.rgb=vec3(.30); roughnessFactor=.4; metalnessFactor=1.; } if(vPt>12.5&&vPt<13.5){ diffuseColor.rgb=vec3(.006); roughnessFactor=1.; metalnessFactor=0.; } diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.075,.071,.066),.13*texture2D(uNoise,vO.zy*.35+.3).r*(1.+uWet));`;
+const WCOL = `if(vPt<20.5){ diffuseColor.rgb=vec3(.013,.0132,.014)*(1.+.6*texture2D(uNoise,vO.yz*.8).r); float wear=texture2D(uNoise,vO.yz*8.).b;
+    diffuseColor.rgb*=mix(vec3(1.),vec3(1.54,1.38,1.22),wear*(1.-uWet));
+    roughnessFactor=.87+.09*wear-.28*uWet; metalnessFactor=0.; } else if(vPt<21.5){ diffuseColor.rgb=vec3(.55,.56,.58); roughnessFactor=.27; metalnessFactor=.95; } else if(vPt<22.5){ diffuseColor.rgb=vec3(.12,.12,.125); roughnessFactor=.42; metalnessFactor=.8; } else if(vPt<23.5){ diffuseColor.rgb=vec3(.10); roughnessFactor=.5; metalnessFactor=.3; } else { diffuseColor.rgb=vec3(.30); roughnessFactor=.4; metalnessFactor=1.; } if(vPt>12.5&&vPt<13.5){ diffuseColor.rgb=vec3(.006); roughnessFactor=1.; metalnessFactor=0.; } diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.075,.071,.066),.13*texture2D(uNoise,vO.zy*.35+.3).r*(1.+uWet));`;
 const AOFIX = '\n radiance*=mix(.10,1.,vAo);', AOD = '#include <aomap_fragment>\n reflectedLight.indirectDiffuse*=mix(.14,1.,sat(vAo*1.15));';
 /** every parked car the detailed models do not reach: body, dark glass, roof, wheels in some 40 triangles, one draw per type, so that car parks look full from the hills */
 class Lots {

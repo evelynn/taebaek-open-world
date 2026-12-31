@@ -26,7 +26,8 @@ void facade(inout vec3 dc,inout float ro,inout float me,inout vec3 nw,inout vec3
   ${elevationMaterial}
   if(st>19.5){ // ---- roofs
     vec4 n=texture2D(uNoise,vWP.xz*.09+seed),nn=texture2D(uNoise,vWP.xz*.7);
-if(st>22.5){ float s=step(.5,fract(p.x/.62)); dc=mix(base,vec3(.60,.58,.53),s*step(.52,seed)*.9); dc*=.80+.26*n.r; ro=.9; }
+if(st>22.5){ float s=step(.5,fract(p.x/.62)); dc=mix(base,vec3(.60,.58,.53),s*step(.52,seed)*.9); float weave=(1.-smoothstep(.002,.022,pw))*sin(241.*p.x)*sin(165.*p.y);
+      dc*=(.80+.26*n.r+.045*weave)*(1.-uWet*.16); ro=.89-.31*uWet; }
     else if(st<20.5){ vec4 d=det(1.,vWP.xz/2.9+seed),d2=det(0.,vWP.zx/6.3); dc=base*(.42+.62*d.b+.30*d2.b)*mix(.6,1.03,d.a)*(.82+.30*n.r); float pud=smoothstep(.50,.66,n.a*.75+nn.r*.25); dc=mix(dc,dc*vec3(.55,.57,.55),pud*.7); float wr=smoothstep(.60,.74,texture2D(uNoise,vWP.xz*.043+seed).a*.62+nn.r*.20+d.b*.20); dc=mix(dc,vec3(.33,.32,.30)*(.55+.9*d.b),wr*.6); float jl=smoothstep(.488,.497,max(abs(fract(p.x/2.7)-.5),abs(fract(p.y/2.7)-.5))); dc*=1.-jl*.3*smoothstep(.12,.04,pw); ro=.86-.2*pud; vec3 wn0=nw; if(wn0.y>.6) nw=normalize(nw+vec3(d.x-.5,0.,d.y-.5)*1.1); else { vec3 T0=normalize(vec3(nw.z,0.,-nw.x)+1e-4); vec4 d3=det(1.,vec2(dot(vWP,T0),vWP.y)/2.1); dc*=.8+.4*d3.b; nw=normalize(nw+T0*(d3.x-.5)+vec3(0.,d3.y-.5,0.)); } }
     else if(st<21.5){ float w=.34; float x=abs(fract(p.x/w)-.5); float k=smoothstep(.10,.03,pw); float r=smoothstep(.36,.46,x); vec4 d=det(0.,p/3.3+seed),d2=det(3.,p/2.2); float sheet=h11(floor(p.x/1.02)+seed*31.); dc=base*(.66+.26*n.r+.26*d.b)*(.90+.16*sheet)*(1.-.34*(1.-smoothstep(.0,.10,abs(x-.36)))*k); float ed=smoothstep(.9,.0,p.y); float ru=smoothstep(.60,.80,n.a*.62+d.b*.30+ed*.16+smoothstep(.40,.5,x)*.05); vec3 rc=mix(${glc('#46291a')},${glc('#8e5531')},d2.b); dc=mix(dc,rc,ru*.85); float fade=smoothstep(.35,.75,texture2D(uNoise,vWP.zx*.055+seed).r); dc=mix(dc,dc*.72+.10,fade*.35); float lap=smoothstep(.012+pw,.0,abs(fract(p.y/2.4)-.02)*2.4)*k; dc*=1.-lap*.45; vec2 sc=vec2(fract(p.x/w)-.5,fract(p.y/.8)-.5); float bolt=smoothstep(.022,.012,length(vec2((abs(sc.x)-.46)*w,sc.y*.8)))*smoothstep(.012,.004,pw); dc*=1.-bolt*.4; vec3 T1=normalize(cross(nw,vec3(0.,1.,0.))+1e-4); nw=normalize(nw+T1*(fract(p.x/w)-.5)*r*1.8*k+vec3(d.x-.5,0.,d.y-.5)*.18); ro=mix(.88,.96,ru); me=0.; }
     else { float w=.28; float x=fract(p.x/w)-.5; float k=smoothstep(.12,.03,pw); float y=fract(p.y/.30); vec4 d=det(1.,p/1.9+seed); dc=base*(.50+.30*n.r+.45*d.b)*(.86+.26*h21(floor(vec2(p.x/w,p.y/.30)))); dc=mix(dc,${glc('#5b6348')},smoothstep(.6,.8,n.a+d.b*.1)*.4); dc*=mix(1.,.55+.75*cos(x*3.14159),k); dc*=mix(1.,.72+.4*y,k); vec3 T=normalize(cross(nw,vec3(0.,1.,0.))+1e-4); nw=normalize(nw+T*sin(x*6.28)*.7*k); ro=.62; }
@@ -79,6 +80,12 @@ if(st>22.5){ float s=step(.5,fract(p.x/.62)); dc=mix(base,vec3(.60,.58,.53),s*st
   float fine=1.-smoothstep(.012,.115,pw);
   ro=clamp(ro+(.095*(.5-dt.b)+.09*pores+.032*(nA.g-.5))*fine+.035*min(1.,grain),.09,.99);
   dc*=1.-.13*pores*fine;
+  // Lime render chalks towards the parapet. Fired clay stays warm in the pores.
+  float lime=(1.-step(4.5,st))*(bk?0.:1.)*(1.-smoothstep(.10,.34,me));
+  float chalk=lime*age*smoothstep(.18,1.,p.y/max(H,1.))*(.3+.7*nA.r);
+  dc=mix(dc,vec3(.54,.50,.42),.18*chalk);
+  if(bk) dc*=mix(vec3(1.055,.959,.915),vec3(.915,.825,.733),pores*fine);
+  ro=mix(ro,.93,clamp(chalk*.37,0.,1.));
   dk*=mix(.58,1.,fine);
   nw=normalize(nw+(T*(dt.x-.5)+vec3(0.,dt.y-.5,0.))*dk*2.);
   if(len>1.2&&p.y>0.&&st<5.5){ float ce=min(p.x,len-p.x)+(dt.b-.5)*.012, sg=p.x<len*.5?-1.:1.; float rw_=.022+.02*h11(seed*31.); float ek=smoothstep(rw_+pw*.6,0.,ce)*smoothstep(.16,.03,pw); nw=normalize(nw+T*sg*ek*.95); dc=mix(dc,dc*1.12+.018,ek*.7); float chip=smoothstep(.70,.78,texture2D(uNoise,vec2(p.y*.37+seed*3.,seed*7.)).r*.7+texture2D(uNoise,vec2(p.y*1.3,ce*2.)).a*.3)*smoothstep(.05,.0,ce+(dt.b-.5)*.09+(dt.x-.5)*.05); if(st<2.5) dc=mix(dc,vec3(.36,.35,.33)*(.6+.8*dt.b),chip*.8*smoothstep(.05,.015,pw)); }
@@ -132,7 +139,9 @@ if(st>22.5){ float s=step(.5,fract(p.x/.62)); dc=mix(base,vec3(.60,.58,.53),s*st
     vec2 hq=vec2(abs(x-dx)-.34,fy-1.08); float hd=isD?aa(.013-abs(hq.x),w)*aa(.34-abs(hq.y),w):0.;
     gReal=RL_; vec3 rm=shopCol(vec2(xu,fy),D,wd,3.2,us,rm_,md,open); float vk=h11(us*4.1); float vin=step(.80,vk)*max(aa(.010-abs(fy-1.24),w),aa(.005-abs(fy-1.20),w)); float fz=step(vk,.12)*aa(.17-abs(fy-1.05),w); vec3 kc=kh<.34?fcol:h11(us*8.)<.5?mix(vec3(.17,.16,.155),vec3(.34,.33,.31),dt.b)*(1.-.4*smoothstep(.006+pw,.0,abs(fract(xu/.6)-.5)*.6)):fcol*.85;
     rm=pow(rm*1.05,vec3(1.22)); vec3 gl=rm*mix(.12,.05,uNight)*(.6+.4*smoothstep(2.8,.4,fy)); gl=mix(gl,vec3(.42),max(vin*.8,fz*.55)*md); vec3 c=mix(gl,fcol*(.80+.3*nB.r),fm); c=mix(c,kc,kk*(1.-.0*fm)); c=mix(c,vec3(.55,.56,.57),hd); float gz=(1.-fm)*(1.-kk)*(1.-hd); c=mix(c,vec3(.45,.40,.12),isD?aa(-bx(vec2(x-dx,fy),vec2(.22,1.32),vec2(.055,.035)),w)*md:0.);
-    dc=mix(dc,c,in_); nw=normalize(mix(nw,N+(T*(sin(q.x*1.3+seed*50.+ci)*.010+(h11(ci+seed*9.)-.5)*.03)+vec3(0.,sin(q.y*1.1+ci)*.008,0.))*gz,in_)); ro=mix(ro,mix(.42,.05,gz),in_); gSpec=in_*gz*.065*(1.-.7*uNight);
+    dc=mix(dc,c,in_); nw=normalize(mix(nw,N+(T*(sin(q.x*1.3+seed*50.+ci)*.010+(h11(ci+seed*9.)-.5)*.03)+vec3(0.,sin(q.y*1.1+ci)*.008,0.))*gz,in_)); float seal=1.-smoothstep(.02,.11,md2);
+    dc*=mix(vec3(1.),vec3(.88,1.022,1.075),gz*in_*.63);
+    ro=mix(ro,mix(.39,.062+.13*seal+.055*nC.g,gz),in_); gSpec=in_*gz*.065*(1.-.7*uNight);
     float smudge=md*in_*gz*(1.-smoothstep(.025,.28,min(md2,abs(fy-.14))));
     float residue=smudge*(.3+.7*nB.b);
     ro+=residue*.12;

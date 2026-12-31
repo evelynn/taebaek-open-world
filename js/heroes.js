@@ -94,8 +94,10 @@ export function traveller(body) {
   const {point,surface}=headShape(f);
   part(head,centre,(patch,oval)=>{
     patch(48,38,point,(u,v)=>{
-      const blush=Math.exp(-((Math.abs(u-.5)-.091)**2/.0011+(v-.37)**2/.0026));
-      return skin.clone().lerp(color(0xf07a7a),blush*.51).multiplyScalar(.84+.22*sin(PI*v));
+      // Use the actual cheek positions, independent of nose tessellation.
+      const [x,y,z]=point(u,v);
+      const blush=z>0 ? Math.exp(-(((Math.abs(x)-43)/19)**2+((y+37)/14)**2)) : 0;
+      return skin.clone().lerp(color(0xf07a7a),blush*.32).multiplyScalar(.84+.22*sin(PI*v));
     });
     for(const side of [-1,1]) {
       oval(side*77,-19,-6,12,25,14,skin);
@@ -118,7 +120,8 @@ export function traveller(body) {
     for(let i=0;i<3;i++) patch(28,5,(u,v)=>{
       const a=u*tau,r=96+9*sin(v*PI)-i*8;
       return [r*sin(a),-55+i*25+v*32+9*sin(a+i*.6)-17*cos(a),r*.88*cos(a)+6];
-    },(u,v)=>i===0 && v<.21?gold:v<.21?hem:silk);
+    },(u,v)=>color(i===0 && v<.21?gold:v<.21?hem:silk)
+      .multiplyScalar(.72+.28*sin(v*PI)+.045*cos(12*PI*u+i)));
     // Turn the upper edge of each fold inward so the scarf stays closed from above.
     for(let i=0;i<3;i++) patch(28,3,(u,v)=>{
       const a=tau*u,r=96-i*8-(i===2?41:13)*v;
@@ -189,12 +192,13 @@ export function traveller(body) {
     vertices.needsUpdate=true;
   }
   const hairMat=mat.clone();
+  hairMat.roughness=.49;
   hairMat.onBeforeCompile=mat.onBeforeCompile;
   hairMat.customProgramCacheKey=mat.customProgramCacheKey;
   const dye=body.pal[4];
   // Layered, curved locks with narrow painted specular bands.
   const lockShade=(u,v)=>new THREE.Color(.66,.68,.80).multiplyScalar(
-    .63+.44*sin(u*PI)+.97*Math.exp(-(((v-.52+.09*u)/.061)**2))+.36*(u>.78));
+    .59+.51*sin(u*PI)+.45*Math.exp(-(((v-.52+.09*u)/.103)**2))+.15*clamp((u-.69)/.24));
   const hair=sculpt(head,hairMat,centre,(patch,oval)=>{
     const hairline=a=> {
       const front=clamp((cos(a)-.33)/.51);

@@ -203,7 +203,18 @@ export class Train {
         w*=1.-.86*(1.-smoothstep(.013,.024+a,abs(p.y-2.42)))*(1.-smoothstep(.014,.052,a));
         float dr=max(abs(abs(p.z)-9.15)-.42,abs(p.y-1.95)-1.0);
         c*=1.-.64*(1.-smoothstep(.009,.026+a,abs(dr)))*(1.-smoothstep(.02,.075,a)); c=mix(c,b*.7,smoothstep(a,-a,dr)); w=max(w,smoothstep(a,-a,max(abs(abs(p.z)-9.15)-.24,abs(p.y-2.3)-.38))); } }
-      if(p.y<.92){ c=vec3(.03,.032,.035); roughnessFactor=.8; } c=mix(c,vec3(.02,.026,.03),w); roughnessFactor=mix(roughnessFactor,.05,w); metalnessFactor*=1.-w; totalEmissiveRadiance+=w*vec3(1.,.86,.62)*(.04+uNight*1.25)*step(${loco},.5); float d=texture2D(uNoise,p.zy*.12).r; c*=mix(.8,1.,smoothstep(.9,1.8,p.y+d*.5)); diffuseColor.rgb=c; }` });
+      if(p.y<.92){ c=vec3(.03,.032,.035); roughnessFactor=.8; } // Surface finish stays attached to the car through curves and reversals.
+      vec2 sheet=vec2(abs(n.x)>.6?p.z:p.x,p.y);
+      vec4 patina=texture2D(uNoise,sheet*vec2(.29,.047)+.32);
+      float spray=(1.-smoothstep(.82,1.66,p.y))*(.1+.22*patina.a);
+      float roof=smoothstep(.42,.9,n.y);
+      c=mix(c,vec3(.22,.23,.24)*(.85+.3*patina.r),roof*.87);
+      c=mix(c,vec3(.101,.083,.068),spray);
+      roughnessFactor=clamp(roughnessFactor+.20*roof+.3*spray+.07*(patina.g-.5)-.13*uWet,.18,.94);
+      metalnessFactor=mix(metalnessFactor,.44,roof);
+      float seat=step(.5,fract((p.z+9.)/3.8));
+      vec3 glass=mix(vec3(.012,.033,.044),vec3(.036,.072,.079),.37*seat+.56*patina.b);
+      c=mix(c,glass,w); roughnessFactor=mix(roughnessFactor,.078+.034*patina.g,w); metalnessFactor*=1.-w; totalEmissiveRadiance+=w*vec3(1.,.86,.62)*(.04+uNight*1.25)*step(${loco},.5); float d=texture2D(uNoise,p.zy*.12).r; c*=mix(.8,1.,smoothstep(.9,1.8,p.y+d*.5)); diffuseColor.rgb=c; }` });
     const chassis = [trainChassis(true,false),trainChassis(false,false),trainChassis(false,true)].map(g=>g.build());
     const um = std({ color: 0x24262a, roughness: .7, metalness: .4 }, { key: 'std' }); this.cars = []; const mL = mat('#e6e4dc', '#1c3f78', '1.'), mC = mat('#e8e6de', '#27508a', '0.'), gL = trainShell(true), gC = trainShell(false); mL.side = mC.side = THREE.DoubleSide;
     for (let i = 0; i < this.n; i++) { const o = new THREE.Group(), b = new THREE.Mesh(i ? gC : gL, i ? mC : mL), u = new THREE.Mesh(chassis[i===0?0:i===this.n-1?2:1], um); for (const m of [b, u]) { m.castShadow = m.receiveShadow = true; o.add(m); } if (!i) { const p = new Geo(); p.tube([-.5, 3.95, -3], [0, 4.7, -2.3], .03, .03, 5); p.tube([.5, 3.95, -3], [0, 4.7, -2.3], .03, .03, 5); p.tube([0, 4.7, -2.3], [0, 5.5, -3], .03, .03, 5); p.box(0, 5.52, -3, .85, .03, .05); p.box(0, 3.95, -4, .7, .12, 1.6); o.add(new THREE.Mesh(p.build(), um)); } scene.add(o); this.cars.push(o); }
