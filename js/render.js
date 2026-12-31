@@ -27,7 +27,7 @@ export class Render {
       /* the curve of a camera at its standard setting: sunlit mid grey lands on 121, open shade two stops down on 52, a lane three and a half stops down on 24; white rolls off over the last two stops. Part of it follows luminance, so that a blue sky stays blue */
       vec3 film(vec3 x){ const vec3 W=vec3(.2126,.7152,.0722); vec3 v=max(x,0.)/.1345, p=pow(v,vec3(1.35)), a=1.105*p/(p+4.86); float l=dot(v,W), q=pow(l,1.35), f=1.105*q/(q+4.86); vec3 b=v*(f/max(l,1e-5)); float m=max(b.r,max(b.g,b.b)); if(m>1.) b=f<1.?mix(vec3(f),b,(1.-f)/(m-f)):vec3(f); vec3 c=max(mix(b,a,.66),0.); return mix(c,.85+.15*(1.-exp(-(c-.85)/.15)),step(.85,c)); }
       vec3 oetf(vec3 c){ return mix(12.92*c,1.055*pow(max(c,1e-6),vec3(1./2.4))-.055,step(.0031308,c)); }
-      void main(){ vec2 d=vUv-.5; vec3 c; if(uShutter>0. && uSpeed>.01){
+      void main(){ vec2 d=vUv-.5; vec3 c; vec3 halo=vec3(0.); if(uShutter>0. && uSpeed>.01){
         // Previous screen footprint of this world point. Reject foreground
         // taps at silhouettes, and preserve distant signs and the dashboard.
         float z=texture2D(tD,vUv).r;
@@ -50,6 +50,16 @@ export class Render {
       } else if(uFx>1.5) { c=texture2D(tDiffuse,vUv).rgb; }
       else { c=texture2D(tDiffuse,vUv).rgb; vec2 p=1./uRes; vec3 n=texture2D(tDiffuse,vUv+vec2(0.,p.y)).rgb+texture2D(tDiffuse,vUv-vec2(0.,p.y)).rgb+texture2D(tDiffuse,vUv+vec2(p.x,0.)).rgb+texture2D(tDiffuse,vUv-vec2(p.x,0.)).rgb; vec3 s=c+(c-n*.25)*uSh; c=clamp(s,min(c,n*.25)*.6,max(c,n*.25)*1.5); }
         if(uFx>.5){ vec2 p=1./uRes; vec3 w=vec3(.3,.6,.1); vec3 a=texture2D(tDiffuse,vUv+vec2(-p.x,-p.y)*.75).rgb,b=texture2D(tDiffuse,vUv+vec2(p.x,-p.y)*.75).rgb,e=texture2D(tDiffuse,vUv+vec2(-p.x,p.y)*.75).rgb,f=texture2D(tDiffuse,vUv+p*.75).rgb; 
+          // The non-bloom presets reuse FXAA samples. Bound the contribution
+          // from a single hot pixel without allocating a blur pyramid.
+          if(uRays<.5) {
+            vec3 avg=min((a+b+e+f)*.25,vec3(5.));
+            float bright=dot(avg,w);
+            float knee=mix(1.05,.24,uNt);
+            float excess=max(0.,bright-dot(c,w));
+            halo=avg*smoothstep(knee,knee+.95,bright)
+                    *min(1.,excess/(bright+.03))*(.026+.046*uNt);
+          }
           // On phones reuse the diagonal footprint for sharpening.
           if(uFx>1.5){ vec3 avg=(a+b+e+f)*.25; c=clamp(c+(c-avg)*uSh,min(c,avg)*.6,max(c,avg)*1.5); }
           #define LM(q) (dot(q,w)/(1.+dot(q,w)))
@@ -75,7 +85,7 @@ export class Render {
           float z=texture2D(tD,vUv).r;
           float dist=uNF.x/max(1.-z*(1.-uNF.x/uNF.y),.000001);
           float scatter=1.-exp(-min(220.,dist)*(.015+uHaze*.048));
-          vec2 dv=(uSunS.xy-vUv)*vec2(.92)/18.; float jj=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715)))); vec2 q=vUv+dv*jj; vec3 ac=vec3(0.); float ww=1.; for(int i=0;i<18;i++){ vec3 s=texture2D(tDiffuse,clamp(q,.001,.999)).rgb; float l=dot(s,vec3(.3,.6,.1)); ac+=min(s,vec3(3.5))*smoothstep(.55,1.9,l)*ww; ww*=.94; q+=dv; } vec2 sd=(uSunS.xy-vUv)*vec2(uRes.x/uRes.y,1.); c+=ac/18.*uSunS.z*.114*mix(.21,1.,sunVisibility)*scatter*exp(-dot(sd,sd)*1.6); } c=max(c,0.)*uExp*texture2D(tE,vec2(.5)).g;
+          vec2 dv=(uSunS.xy-vUv)*vec2(.92)/18.; float jj=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715)))); vec2 q=vUv+dv*jj; vec3 ac=vec3(0.); float ww=1.; for(int i=0;i<18;i++){ vec3 s=texture2D(tDiffuse,clamp(q,.001,.999)).rgb; float l=dot(s,vec3(.3,.6,.1)); ac+=min(s,vec3(3.5))*smoothstep(.55,1.9,l)*ww; ww*=.94; q+=dv; } vec2 sd=(uSunS.xy-vUv)*vec2(uRes.x/uRes.y,1.); c+=ac/18.*uSunS.z*.114*mix(.21,1.,sunVisibility)*scatter*exp(-dot(sd,sd)*1.6); } c=max(c+halo,0.)*uExp*texture2D(tE,vec2(.5)).g;
         // Apply white balance in scene-linear space, before highlight compression.
         const vec3 Y=vec3(.2126,.7152,.0722);
         float day=1.-uNt;
@@ -144,7 +154,8 @@ export class Render {
         blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor,
         blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor
       });
-      this.bloom.setSize(W / 2, H / 2); { const B = this.bloom, KR = [5, 8, 12, 15, 18]; B.separableBlurMaterials.forEach((m, i) => { const n = B.getSeperableBlurMaterial(KR[i]), sg = KR[i] / 3.9, c = []; for (let k = 0; k < KR[i]; k++) c.push(.39894 * Math.exp(-.5 * k * k / (sg * sg)) / sg); n.uniforms.gaussianCoefficients.value = c; n.uniforms.invSize.value.copy(m.uniforms.invSize.value); m.dispose(); B.separableBlurMaterials[i] = n; }); } { const bf = this.bloom.compositeMaterial?.uniforms?.bloomFactors; if (bf) bf.value = [1, .82, .5, .14, .03]; } const m = this.bloom.materialHighPassFilter; m.fragmentShader = m.fragmentShader.replace(/vec4 texel = texture2D\(\s*tDiffuse, vUv\s*\);/, '$& if(!(dot(abs(texel.rgb),vec3(1.))<6.e4)) texel=vec4(0.,0.,0.,1.); { float mx=max(texel.r,max(texel.g,texel.b)); texel.rgb*=min(1.,7./max(mx,1e-3)); }'); m.needsUpdate = true; if (!m.fragmentShader.includes('6.e4')) console.warn('bloom guard missing'); } if (this.farRT && this.farRT.width !== q.far) { this.farRT.dispose(); this.farRT = null; }
+      this.bloom.highPassUniforms.smoothWidth.value=.52;
+      this.bloom.setSize(W / 2, H / 2); { const B = this.bloom, KR = [5, 8, 12, 15, 18]; B.separableBlurMaterials.forEach((m, i) => { const n = B.getSeperableBlurMaterial(KR[i]), sg = KR[i] / 3.35, c = []; for (let k = 0; k < KR[i]; k++) c.push(.39894 * Math.exp(-.5 * k * k / (sg * sg)) / sg); n.uniforms.gaussianCoefficients.value = c; n.uniforms.invSize.value.copy(m.uniforms.invSize.value); m.dispose(); B.separableBlurMaterials[i] = n; }); } { const bf = this.bloom.compositeMaterial?.uniforms?.bloomFactors; if (bf) bf.value = [.82, .74, .54, .23, .054]; } const m = this.bloom.materialHighPassFilter; m.fragmentShader = m.fragmentShader.replace(/vec4 texel = texture2D\(\s*tDiffuse, vUv\s*\);/, '$& if(!(dot(abs(texel.rgb),vec3(1.))<6.e4)) texel=vec4(0.,0.,0.,1.); { float mx=max(texel.r,max(texel.g,texel.b)); texel.rgb*=min(1.,7./max(mx,1e-3)); }'); m.needsUpdate = true; if (!m.fragmentShader.includes('6.e4')) console.warn('bloom guard missing'); } if (this.farRT && this.farRT.width !== q.far) { this.farRT.dispose(); this.farRT = null; }
   }
   makeAO() { // contact shading reconstructed from depth alone, so displaced and instanced geometry are all treated alike
     const vs = 'varying vec2 u; void main(){ u=uv; gl_Position=vec4(position.xy,0.,1.); }', H = `varying vec2 u; uniform sampler2D tD; uniform mat4 uPI; uniform vec2 uS; vec3 vp(vec2 q){ float d=texture2D(tD,q).r; vec4 p=uPI*vec4(vec3(q,d)*2.-1.,1.); return p.xyz/p.w; }`;
@@ -260,6 +271,6 @@ export class Render {
       m.unproject.value.copy(c.projectionMatrixInverse);
       m.tC.value = this.rt.texture; m.tAO.value = this.aoA.texture; m.tG.value = this.giA.texture; m.tE.value = this.exA ? this.exA.texture : null; m.uE.value = exp; m.uGk.value = this.giK ?? 1; this.pass(this.cmpM, this.cmp); lit = this.cmp; } } else u.uAO.value = 0;
     let src = lit; if (T) { const t = this.hA; this.hA = this.hB; this.hB = t; const m = this.taaM.uniforms; m.tC.value = lit.texture; m.tD.value = this.rt.depthTexture; m.tH.value = this.hB.texture; this.hN++; m.uB.value = this.hN <= 1 ? 1 : still ? Math.max(1 / this.hN, .035) : Math.max(1 / this.hN, .085); m.uG.value = still ? 1.6 : 1.15; this.pass(this.taaM, this.hA); src = this.hA; this.pVP.copy(this.cVP); this.pCam.copy(c.position); this.pQ.copy(c.quaternion); c.clearViewOffset(); }
-    this.meter(dt, exp); if (this.bloom) { const nn = G.uNight.value; this.bloom.strength = .19 + .215*nn + .09*u.uHaze.value; this.bloom.threshold = 1.72 - .63*nn; } if (this.bloom) this.bloom.render(r, null, src, dt, false); u.tDiffuse.value = src.texture; this.pass(this.final, null);
+    this.meter(dt, exp); if (this.bloom) { const nn = G.uNight.value; this.bloom.strength = .165 + .205*nn + .087*u.uHaze.value; this.bloom.threshold = 1.48 - .64*nn; } if (this.bloom) this.bloom.render(r, null, src, dt, false); u.tDiffuse.value = src.texture; this.pass(this.final, null);
   }
 }
