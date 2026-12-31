@@ -59,12 +59,14 @@ export class Sky {
     this.U = { uSamples:{value:44}, uFrm: G.uFrm, uLut: { value: this.lutTex }, uCloud: G.uCloud, uDisk: { value: 1 }, uMoon: { value: new V3() }, uStars: { value: 0 }, uCloudCol: { value: new THREE.Color() }, uCloudSh: { value: new THREE.Color() }, uGroundC: { value: new THREE.Color(.1, .1, .1) } };
     const mk = env => new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: !env, fog: false, toneMapped: false, uniforms: { ...G, ...this.U, uDisk: { value: env ? 0 : 1 } },
       vertexShader: `varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.); gl_Position=p.xyww; }`,
-      fragmentShader: `precision highp float; varying vec3 vD; uniform sampler2D uLut,uNoise; uniform vec3 uSunDir,uMoon,uCloudCol,uCloudSh,uSunCol,uFogA,uFogB,uGroundC; uniform float uSamples,uCloud,uDisk,uStars,uTime,uNight,uFrm; uniform vec4 uFogD;
+      fragmentShader: `precision highp float; varying vec3 vD; uniform sampler2D uLut,uNoise; uniform vec3 uSunDir,uMoon,uCloudCol,uCloudSh,uSunCol,uFogA,uFogB,uGroundC; uniform float uRain,uSamples,uCloud,uDisk,uStars,uTime,uNight,uFrm; uniform vec4 uFogD;
       float h21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
       vec3 lut(vec3 d){ float u=atan(d.z,d.x)/6.2831853; float v=sqrt(clamp(d.y,0.,1.)); return texture2D(uLut,vec2(u+.5/64.,(v*31.+.5)/32.)).rgb; }
       vec2 sn(vec2 p){ p=p*512.+.5; vec2 i=floor(p),f=p-i; f=f*f*f*(f*(f*6.-15.)+10.); return (i+f-.5)/512.; }
       float cum(vec2 p,float h){ // cumulus density: broad cells carved by detail, flat bases, rounded tops
-        vec2 q=p+vec2(uTime*.0022,uTime*.0010)+cameraPosition.xz*uDisk/1150.*1.17; float b=texture2D(uNoise,sn(q*.10)).r; float m=texture2D(uNoise,sn(q*.31+.3)).a; float d=texture2D(uNoise,q*1.15).g;
+        // Shear faster storm tops across the low cloud base.
+        vec2 wind=vec2(.0022,.0010)+uRain*(vec2(.004,.002)+vec2(.007,-.002)*h);
+        vec2 q=p+wind*uTime+cameraPosition.xz*uDisk/1150.*1.17; float b=texture2D(uNoise,sn(q*.10)).r; float m=texture2D(uNoise,sn(q*.31+.3)).a; float d=texture2D(uNoise,q*1.15).g;
         float c=b*.66+m*.34; float cov=1.-uCloud; float prof=smoothstep(0.,.10,h)*pow(max(1.-h,0.),.55);
         float e=texture2D(uNoise,q*3.1+.17).a; return clamp((c-(cov*.62+.20)-(1.-prof)*.34-d*.085*(.4+h)-(e-.4)*.055)*5.2,0.,1.); }
       ${fogPhase}
@@ -87,6 +89,21 @@ export class Sky {
         // haze sits on the horizon with the same colours the ground haze uses
         vec3 hc=mix(uFogA,uFogB,fogPhase(mu)); float hf=exp(-max(d.y,0.)*mix(15.,2.2,clamp(uFogD.x*900.,0.,1.)));
         c=mix(c,hc,hf*clamp(.55+uFogD.x*700.,0.,1.)); c=mix(c,hc,clamp((uFogD.x-.0009)*700.,0.,.97)*exp(-max(d.y,0.)*.7)); if(d.y<0.) c=mix(hc,uGroundC,uDisk>.5?0.:smoothstep(0.,-.12,d.y));
+        // Moving rain band below the cloud volume. Two noise reads per
+        // sky pixel during rain, independent of the ray-march sample count.
+        if(uRain>.01 && d.y>.0) {
+          vec2 base=d.xz/(.18+d.y)+cameraPosition.xz*uDisk*.0017;
+          vec2 q=base*vec2(.084,.12)+uTime*vec2(.0016,.00062);
+          vec4 bank=texture2D(uNoise,sn(q));
+          vec4 scud=texture2D(uNoise,sn(q*2.35-uTime*vec2(.0011,.0017)+bank.ra*.033));
+          float mass=smoothstep(.24,.74,.65*bank.r+.35*scud.a);
+          float rim=smoothstep(.07,.37,d.y+.13*(scud.r-.45));
+          float shade=mix(.84,.29,mass)*mix(1.,.70,rim);
+          vec3 wetSky=c*vec3(.73,.85,1.)*shade;
+          wetSky+=uCloudCol*.18*(1.-mass)*smoothstep(.28,.75,scud.g);
+          float veil=smoothstep(.012,.23,d.y)*smoothstep(.08,.94,uRain);
+          c=mix(c,wetSky,veil);
+        }
         gl_FragColor=vec4(c,1.); }` });
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), mk(false)); this.dome.frustumCulled = false; this.dome.renderOrder = 900; scene.add(this.dome);
     this.envScene = new THREE.Scene(); const ed = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), mk(true)); ed.material.vertexShader = `varying vec3 vD; void main(){ vD=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`; this.envScene.add(ed);
