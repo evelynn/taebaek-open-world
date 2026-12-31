@@ -28,7 +28,7 @@ export function diagnostics(renderer, start) {
       peak = Math.max(peak, heap || 0);
       const mib = n => Math.round(n / 1048576);
       box.textContent = [
-        (frames * 1000 / elapsed).toFixed(1) + ' FPS  ·  ' + quality + '  ' + canvas.width + '×' + canvas.height,
+        (frames * 1000 / elapsed < .1 ? '<0.1' : (frames * 1000 / elapsed).toFixed(1)) + ' FPS  ·  ' + quality + '  ' + canvas.width + '×' + canvas.height,
         '첫 화면 ' + (firstFrame?.toFixed(1) ?? '–') + '초',
         heap ? 'JS 힙 ' + mib(heap) + ' MiB  ·  최고 ' + mib(peak) + ' MiB' : 'JS 힙 측정 미지원',
         '텍스처 ' + memory.textures + '  ·  지오메트리 ' + memory.geometries

@@ -21,10 +21,14 @@ const views=[
   ['문곡역 앞마당',0,0,0,0,0,0,57,18.4,'station'],
   ['문곡의 산자락',345,148,1560,472,8,1460,48,6.5,'hill'],
   ['고원 너머로',1045,186,-1030,460,30,-1030,37,17.6,'hill'],
-  ['황지천을 따라',384,108,-547,528,8,-812,41,16.6,'hill']
+  ['황지천을 따라',384,108,-547,528,8,-812,41,16.6,'hill'],
+  // Aerial cameras above the existing far terrain. Heights in metres above Y0.
+  ['매봉산 능선',-845,900,-4620,-1566,610,-5160,42,7.5,'ridge'],
+  ['함백산 능선',-4930,1100,1080,-5955,840,402,39,16.4,'ridge'],
+  ['태백산 능선',-5150,1110,6510,-6082,830,7310,43,17.1,'ridge']
 ];
 // Slots are indexed by the local civil hour in Taebaek, including midnight.
-const slots=[3,1,14,11,15,13,0,9,6,4,10,7,11,8,5,2,15,14,12,1,4,8,12,9];
+const slots=[3,1,14,11,15,13,0,16,6,4,10,7,11,8,5,2,17,18,12,1,4,8,12,9];
 const pad=n=>String(n).padStart(2,'0');
 const place=i=>i===0?'황지동 전경':i===3?'황지동 시가지':views[i][0];
 export function highland(game,sky,R) {
@@ -201,6 +205,11 @@ export function highland(game,sky,R) {
     if(festival && city.hidden) return previewSeason(cam,sky.season,t);
     // Field 8 is the suggested hour. Field 9 specifies the height reference.
     let [,x,y,z,a,b,c,fov,,kind]=views[index];
+    if(kind==='ridge') {
+      // A high oblique pass keeps the coarse horizon mesh in the middle distance.
+      y=Math.max(y,(W.farMesh?.(x,z) ?? 0)+220);
+      b=(W.farMesh?.(a,c) ?? b+60)-60;
+    }
     if(kind==='station') {
       const station=W.mungok;
       if(station) {
@@ -230,7 +239,7 @@ export function highland(game,sky,R) {
     cam.fov=fov;
     cam.updateProjectionMatrix();
     cam.lookAt(a,b,c);
-    return {x:a,y:b,z:c};
+    return {x:a,y:b,z:c,remote:kind==='ridge'};
   }
   function begin(resume) {
     exit();

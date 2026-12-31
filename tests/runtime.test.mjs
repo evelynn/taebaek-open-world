@@ -78,3 +78,14 @@ test('the three trips cover all 12 subjects, retaining existing progress', () =>
   assert.equal(trips[2].next,'mungok');
   assert.ok(photoTrips(Object.fromEntries(keys.map(k=>[k,1]))).every(t=>!t.next));
 });
+
+test('every panorama can be reached manually and via the 24 hourly slots', () => {
+  const js=readFileSync(new URL('../js/highland.js',import.meta.url),'utf8');
+  const slots=JSON.parse(js.match(/const slots=(\[.*?\]);/)[1]);
+  const views=Array.from(js.matchAll(/^  \['([^']+)',/gm), m=>m[1]);
+  assert.equal(views.length,19);
+  assert.equal(slots.length,24);
+  assert.equal(new Set(slots).size,views.length);
+  assert.ok(slots.every(i=>views[i]));
+  assert.equal(views.at(-1),'태백산 능선');
+});

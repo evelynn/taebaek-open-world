@@ -30,6 +30,18 @@ def check(browser, preset, url):
     print(preset, page.evaluate("""()=>({heap:performance.memory?.usedJSHeapSize,
       renderer:GAME.R.r.info.memory, elapsed:performance.now()})"""), flush=True)
     assert page.evaluate("""()=>{
+      const click=id=>document.getElementById(id).click();
+      click('view-city');
+      const labels=[];
+      for(let i=0;i<3;i++) {
+        click('pano-prev');
+        GAME.frame(.016);
+        labels.push(document.getElementById('pano-name').textContent);
+      }
+      click('pano-exit');
+      return labels;
+    }""") == ['태백산 능선','함백산 능선','매봉산 능선']
+    assert page.evaluate("""()=>{
       const g=GAME;
       document.getElementById('b-cont').click();
       return [g.mode,g.pl.avatar,g.car?.fuel,g.valid(g.snap())];
@@ -40,6 +52,23 @@ def check(browser, preset, url):
       g.apply({...d,car:null});
       g.save();
       return g.mode==='foot' && g.valid(JSON.parse(localStorage.getItem('taebaek-v1')));
+    }""")
+    assert page.evaluate("""()=>{
+      const g=GAME, body=document.getElementById('body');
+      g.ui.show('rec');
+      const tours=[...body.querySelectorAll('button')].filter(b=>b.textContent==='길 안내');
+      if(tours.length!==3) return false;
+      tours[0].click();
+      if(!g.map.way?.label.includes('사진 여행')) return false;
+      g.sky.hour=23;
+      const day=g.sky.day;
+      g.visitShop({type:'shop',kind:'food',name:'시험 식당'});
+      const wait=[...body.querySelectorAll('button')].find(b=>b.textContent==='기다리기');
+      if(!wait || wait.disabled) return false;
+      wait.click();
+      const opened=g.sky.day===day+1 && g.sky.hour===9.5 && body.textContent.includes('09:30');
+      g.ui.close();
+      return opened;
     }""")
     page.keyboard.press('F3')
     page.wait_for_function("document.querySelector('#performance-panel')?.textContent.includes('FPS')", polling=500)
