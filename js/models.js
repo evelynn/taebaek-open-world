@@ -1,9 +1,10 @@
+import { decodeBytes as dec } from './geometryBytes.js';
 // models.js — landmark buildings and park furniture modelled in Blender for this project (data/places.json), and the one material that dresses them by part number
 import { MIR, MIRROR } from './mirror.js';
 import { THREE, std } from './core.js';
 import { W } from './world.js';
 
-const dec = (s, T) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new T(u.buffer); }, GEO = {};
+const GEO = {};
 export const hasModel = k => !!(W.models3 && W.models3[k]) || !!GEO[k];
 export function modelGeo(k) { if (GEO[k]) return GEO[k]; const m = W.models3[k], p = dec(m.p, Uint16Array), n = dec(m.nm, Int8Array), P = new Float32Array(p.length), N = new Float32Array(p.length); for (let i = 0; i < p.length; i++) { P[i] = p[i] / 65535 * m.s + m.lo[i % 3]; N[i] = n[i] / 127; } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('aCo', new THREE.BufferAttribute(dec(m.c, Uint8Array), 3, true)); g.setAttribute('aPt', new THREE.BufferAttribute(Float32Array.from(dec(m.pt, Uint8Array)), 1)); g.setAttribute('aAo', new THREE.BufferAttribute(dec(m.ao, Uint8Array), 1, true)); g.setIndex(new THREE.BufferAttribute(m.big ? dec(m.i, Uint32Array) : dec(m.i, Uint16Array), 1)); g.computeBoundingSphere(); delete W.models3[k]; return GEO[k] = g; }
 

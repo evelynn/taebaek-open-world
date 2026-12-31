@@ -1,3 +1,4 @@
+import { decodeBytes } from './geometryBytes.js';
 // people_wear.js — what townspeople are made of: dressed bodies, heads and hair from data/people_mesh.json, the materials that light them, and the things they carry
 import { THREE, G, std, Geo, clamp, TAU } from './core.js';
 import { decodeModel } from './cars.js';
@@ -8,9 +9,7 @@ const GREY = BLANK(128, 128, 128), FLAT = BLANK(128, 128, 200); GREY.colorSpace 
 let P = null, BUF = null; const GEO = {}, TEX = {}, DEP = [];
 export const wear = () => P;
 /** index and geometry of every outfit, head and hair style (textures follow when somebody wears them) */
-/** base64 text to bytes, a slice at a time */
-const unb64 = s => { if (Uint8Array.fromBase64) return Uint8Array.fromBase64(s).buffer; const n = s.length, out = new Uint8Array(n / 4 * 3 - (s.endsWith('==') ? 2 : s.endsWith('=') ? 1 : 0)); let k = 0; for (let i = 0; i < n; i += 65536) { const c = atob(s.slice(i, i + 65536)); for (let j = 0; j < c.length; j++) out[k++] = c.charCodeAt(j); } return out.buffer; };
-export async function loadPeople() { [P, BUF] = await Promise.all([fetch('data/people.json').then(r => r.json()), fetch('data/people_mesh.json').then(r => r.json()).then(unb64)]); return P; }
+export async function loadPeople() { [P, BUF] = await Promise.all([fetch('data/people.json').then(r => r.json()), fetch('data/people_mesh.json').then(r => r.json()).then(text => decodeBytes(text).buffer)]); return P; }
 const file = n => fetch(`data/pp_${n}.webp`).then(r => r.blob()), dec = (b, srgb, small) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...(small ? { resizeWidth: small, resizeHeight: small, resizeQuality: 'high' } : {}) }).then(bm => { const t = new THREE.Texture(bm); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 8; t.needsUpdate = true; return t; }), pic = (n, srgb, small) => file(n).then(b => dec(b, srgb, small));
 /** colour (c) and relief (n) of an outfit or head. Everybody shares a small pair (s, sn); the full pictures are unpacked only while somebody stands close enough to show them */
 export function atlas(n) { if (TEX[n]) return TEX[n]; const h = n[0] === 'h', u = TEX[n] = { c: { value: GREY }, n: { value: FLAT }, s: { value: GREY }, sn: { value: FLAT }, use: 0, near: 0 }; u.job = Promise.all([file(n + '_c'), file(n + '_n')]).then(async ([a, b]) => { const [c, m] = await Promise.all([dec(a, 1, h ? 256 : 512), dec(b, 0, h ? 256 : 512)]); u.f = [a, b]; u.s.value = u.c.value = c; u.sn.value = u.n.value = m; if (u.near > 0) unpack(u); }).catch(e => console.warn('people', n, e)); return u; }

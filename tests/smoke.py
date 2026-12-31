@@ -1,0 +1,61 @@
+"""Run against the local checkout only. Requires Python Playwright and Chromium."""
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import os
+from pathlib import Path
+from threading import Thread
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        pass
+
+
+def check(browser, preset, url):
+    page = browser.new_page(viewport={"width": 800, "height": 450}, has_touch=preset == "mobile")
+    page.set_default_timeout(240000)
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    page.add_init_script("""localStorage.setItem('taebaek-q','%s');
+      localStorage.setItem('taebaek-v1',JSON.stringify({x:0,z:-1220,s:[],l:[],m:50000,
+        avatar:'f',se:'autumn',car:{t:'sedan'}}));""" % preset)
+    page.goto(url, wait_until="domcontentloaded")
+    page.wait_for_function("self.ready || self.bootFailed", polling=500)
+    assert page.evaluate("!!self.ready"), page.locator("#lt").inner_text()
+    assert page.locator("#b-cont").is_visible()
+    print(preset, page.evaluate("""()=>({heap:performance.memory?.usedJSHeapSize,
+      renderer:GAME.R.r.info.memory, elapsed:performance.now()})"""), flush=True)
+    assert page.evaluate("""()=>{
+      const g=GAME;
+      document.getElementById('b-cont').click();
+      return [g.mode,g.pl.avatar,g.car?.fuel,g.valid(g.snap())];
+    }""") == ["car", "f", 0.5, True]
+    assert page.evaluate("""()=>{
+      const g=GAME, d=g.snap();
+      if (g.loadData({...d,st:{cars:[{t:'unknown'}]}})) return false;
+      g.apply({...d,car:null});
+      g.save();
+      return g.mode==='foot' && g.valid(JSON.parse(localStorage.getItem('taebaek-v1')));
+    }""")
+    page.keyboard.press('F3')
+    page.wait_for_function("document.querySelector('#performance-panel')?.textContent.includes('FPS')", polling=500)
+    print(page.locator('#performance-panel').inner_text(), flush=True)
+    assert not errors, errors
+    page.close()
+
+
+if __name__ == "__main__":
+    with ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=ROOT)) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM'),
+                args=['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-precise-memory-info'])
+            for quality in os.getenv("PRESETS", "mobile,low").split(","):
+                assert quality in {"mobile", "low", "mid", "high"}
+                check(browser, quality, f"http://127.0.0.1:{server.server_port}/")
+            browser.close()
+        server.shutdown()
