@@ -90,15 +90,20 @@ export class Render {
         const vec3 Y=vec3(.2126,.7152,.0722);
         float day=1.-uNt;
         float moisture=clamp(.75*uWet+.55*uSnow+.28*uHaze,0.,1.);
-        vec3 balance=vec3(1.015,1.,.981)+uWarm*vec3(.042,.002,-.055);
+        vec3 balance=vec3(1.008,1.,.994)+uWarm*vec3(.049,.004,-.064);
         balance+=moisture*vec3(-.027,.003,.054);
-        c=film(c*mix(vec3(1.),balance,day));
+        // A cooler ambient grade under a rain front. Keep lamp cores warm.
+        float rainGrade=moisture*(1.-uSnow);
+        float ambient=1.-smoothstep(.22,1.25,dot(c,Y));
+        balance+=rainGrade*vec3(-.035,.007,.021);
+        vec3 nightBalance=mix(vec3(1.),vec3(.92,1.01,1.12),ambient);
+        c=film(c*mix(nightBalance,balance,day));
         float l=dot(c,Y);
         // A luminance curve keeps hue stable. Leave room for bright cloud edges,
         // open the deepest shadows slightly and retain dark-adapted night vision.
         float middle=(1.-smoothstep(.45,.96,l));
         float shadow=1.-smoothstep(.04,.31,l);
-        float contrast=day*(.69-.22*uHaze-.11*uSnow);
+        float contrast=day*(.75-.18*uHaze-.16*uSnow);
         c*=1.+(l-.39)*middle*contrast;
         c+=vec3(.0017,.0023,.0031)*shadow*day*smoothstep(0.,.009,l);
         c*=vec3(1.)+day*shadow*vec3(-.047,.002,.062)*(1.-.6*moisture);
@@ -110,6 +115,13 @@ export class Render {
                        +.125*day*middle*(1.-smoothstep(.04,.35,chroma)));
         sat*=1.-.23*smoothstep(.72,1.,l);
         c=max(mix(vec3(dot(c,Y)),c,sat),0.);
+        // A continuous shoulder in luminance preserves detail on bright
+        // stone and cloud edges, without clipping individual colour channels.
+        float yOut=dot(c,Y);
+        float shoulder=max(yOut-.54,0.);
+        c*=1.-.13*shoulder*(1.-.55*uNt);
+        float coolToe=(1.-smoothstep(.02,.19,yOut))*smoothstep(0.,.012,yOut);
+        c+=coolToe*vec3(.0013,.0023,.0042)*(.58*uNt+.35*rainGrade);
         // Keep low-sun glow behind the existing depth visibility test.
         float sunlit=uWarm*min(uSunS.z,1.)*sunVisibility;
         vec2 fromSun=(vUv-uSunS.xy)*vec2(uRes.x/uRes.y,1.);
