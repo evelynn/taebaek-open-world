@@ -67,3 +67,14 @@ test('rush hour interpolates and wraps at midnight', () => {
   assert.equal(trafficTarget(100,23.999),25);
   assert.equal(trafficTarget(100,24),25);
 });
+
+import { photoTrips } from '../js/photoTrips.js';
+test('the three trips cover all 12 subjects, retaining existing progress', () => {
+  const keys=photoTrips({}).flatMap(t=>t.keys);
+  assert.equal(new Set(keys).size,12);
+  const trips=photoTrips({market:1,station:1,train:1,unrelated:1});
+  assert.equal(trips[0].count,2);
+  assert.equal(trips[0].next,'pond');
+  assert.equal(trips[2].next,'mungok');
+  assert.ok(photoTrips(Object.fromEntries(keys.map(k=>[k,1]))).every(t=>!t.next));
+});
