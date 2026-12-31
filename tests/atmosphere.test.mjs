@@ -78,3 +78,27 @@ test('off-grid sun positions keep the table finite at dusk and after sunset', ()
     assert.ok(a.every(x=>Number.isFinite(x) && x>=0));
   }
 });
+
+test('splash cells reuse heights and disappear on dry, snowy or aerial views', async()=>{
+  const {RainImpacts}=await import('../js/weatherParticles.js');
+  const spray=new RainImpacts(), p=new Vector3(.5,2,.3);
+  let queries=0;
+  const ground=()=>{queries++;return 0;};
+  const rain={rain:1,snowfall:0};
+  spray.update(p,rain,3200,ground);
+  assert.equal(spray.geometry.instanceCount,605);
+  queries=0;
+  spray.update(p,rain,3200,ground);
+  assert.equal(queries,1);
+  p.x+=1.12;
+  spray.update(p,rain,3200,ground);
+  assert.equal(queries,13);
+  spray.update(p,rain,7000,ground);
+  assert.equal(spray.geometry.instanceCount,1445);
+  for(const w of [{rain:0,snowfall:0},{rain:.24,snowfall:1},rain]) {
+    if(w===rain)p.y=15;
+    spray.update(p,w,7000,ground);
+    assert.equal(spray.visible,false);
+    assert.equal(spray.geometry.instanceCount,0);
+  }
+});

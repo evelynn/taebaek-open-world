@@ -1,8 +1,8 @@
 // sky.js — atmosphere, clouds, sun and moon, haze, weather, mountain shadows
 import { THREE, G, V3, clamp, lerp, sstep, std, fogPhase } from './core.js';
-import { W, heightAt, farHeight, inside } from './world.js';
+import { W, heightAt, farHeight, inside, groundAt, polyD, roadD, riverD, riverLevel } from './world.js';
 
-import { Precipitation, weatherBudget } from './weatherParticles.js';
+import { Precipitation, RainImpacts, weatherBudget } from './weatherParticles.js';
 
 const RE = 6371e3, RA = 6451e3, BR = [5.6e-6, 13.2e-6, 28e-6], HR = 8200, HM = 1200, OZ = [.65e-6, 1.88e-6, .085e-6];
 const isect = (y, dy, r) => { const b = y * dy, c = y * y - r * r, d = b * b - c; return d < 0 ? -1 : -b + Math.sqrt(d); };
@@ -47,6 +47,24 @@ export function scatteringRow(y,sun,beta,out) {
   }
 }
 const skyRow=new Float64Array(width*3);
+
+// Use the visible surface, not the recessed riverbed used by foot physics.
+const basinHeights=new WeakMap();
+function rainSurface(x,z) {
+  if(roadD(x,z)>0) {
+    for(const p of W.ponds) {
+      if(Math.abs(x-p[0][0])>60 || Math.abs(z-p[0][1])>60 || p.lv || polyD(p,x,z)>=0) continue;
+      if(!basinHeights.has(p)) basinHeights.set(p,Math.min(...p.map(q=>heightAt(...q)))-.14);
+      return basinHeights.get(p);
+    }
+    if(riverD(x,z)<0) {
+      const seg=riverD.seg;
+      return riverLevel(seg[5],seg[6],riverD.t);
+    }
+    for(const b of W.cellOf(W.bg,x,z)) if(polyD(b.p,x,z)<0) return NaN;
+  }
+  return groundAt(x,z);
+}
 
 export class Sky {
   constructor(scene, renderer, q = {}) {
@@ -107,7 +125,7 @@ export class Sky {
         gl_FragColor=vec4(c,1.); }` });
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), mk(false)); this.dome.frustumCulled = false; this.dome.renderOrder = 900; scene.add(this.dome);
     this.envScene = new THREE.Scene(); const ed = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), mk(true)); ed.material.vertexShader = `varying vec3 vD; void main(){ vD=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`; this.envScene.add(ed);
-    this.pmrem = new THREE.PMREMGenerator(renderer); this.envAge = 1e9; this.lastSun = new V3(); this.exposure = 1; this.initTerrainShadow(); this.precip=new Precipitation(); scene.add(this.precip); this.setBudget(q);
+    this.pmrem = new THREE.PMREMGenerator(renderer); this.envAge = 1e9; this.lastSun = new V3(); this.exposure = 1; this.initTerrainShadow(); this.precip=new Precipitation(); this.impacts=new RainImpacts(); scene.add(this.precip,this.impacts); this.setBudget(q);
   }
   setSeason(s) { this.season = W.season = s; const i = ['spring', 'summer', 'autumn', 'winter'].indexOf(s); G.uSeason.value.set(+(i === 0), +(i === 1), +(i === 2), +(i === 3)); this.setWeather(this.weather, true); this.force = 1; }
   setWeather(w, keep) { this.weather = w; const win = this.season === 'winter'; this.tw = { clear: { cloud: .30, fog: 0, rain: 0, snowfall: 0, snow: win ? .52 : 0, wet: win ? .1 : 0 }, cloudy: { cloud: .86, fog: .12, rain: 0, snowfall: 0, snow: win ? .52 : 0, wet: .1 }, rain: { cloud: 1, fog: .35, rain: 1, snowfall: 0, snow: 0, wet: 1 }, snow: { cloud: .95, fog: .5, rain: 0, snowfall: 1, snow: 1, wet: .15 }, fog: { cloud: .6, fog: 1, rain: 0, snowfall: 0, snow: win ? .5 : 0, wet: .35 } }[w]; if (this.first === undefined) { this.first = 1; Object.assign(this.w, this.tw); } }
@@ -180,6 +198,7 @@ export class Sky {
     sh.autoUpdate = false; this.fc = (this.fc | 0) + 1; if (this.force || this.fc & 1 || !sh.map) sh.needsUpdate = true;
     if (this.force) { this.ts.row = this.ts.h; this.stepTerrainShadow(1e4); this.force = Math.max(0, this.force - 1); } else this.stepTerrainShadow(9);
     this.precip.update(w,this.budget.drops);
+    this.impacts.update(cam.position,w,this.budget.drops,rainSurface);
     this.dome.position.copy(cam.position);
   }
 }

@@ -20,11 +20,18 @@ void main() {
   float size=o.w;
   float drift=sin(uTime*.62+o.y*6.283)*uWind;
   vec3 span=vec3(uExtent,22.,uExtent);
+  float gust=sin(uTime*1.27+o.z*1.3);
   vec3 velocity=vec3(1.3+.54*o.x,-(13.+7.*size),.38+.4*o.z);
   if(uFlake>.5) velocity=vec3(.54+.46*o.z,-(.83+1.24*size),.32);
   vec3 p=span*o.xyz+velocity*uTime;
   p.xz+=vec2(.54,.23)*drift;
   if(uFlake>.5) p.xz+=vec2(sin(uTime*1.56+o.w*41.),cos(uTime*1.3+o.x*33.))*.38;
+  else {
+    // Use the derivative of displacement for the shutter direction.
+    p.xz+=vec2(.76,.28)*gust*uWind;
+    velocity.xz+=vec2(.76,.28)*1.27*cos(uTime*1.27+o.z*1.3)*uWind;
+    velocity.xz+=vec2(.54,.23)*.62*cos(uTime*.62+o.y*6.283)*uWind;
+  }
   vec3 rel=mod(p-cameraPosition+.5*span,span)-.5*span;
   vec3 eye=mat3(viewMatrix)*rel;
   float dist2=dot(rel,rel);
@@ -43,9 +50,9 @@ void main() {
     vec2 axis=(mat3(viewMatrix)*velocity).xy;
     float speed=length(axis);
     vec2 along=speed>.001 ? axis/speed : vec2(0.,-1.);
-    eye.xy+=along*position.y*max(.027,speed*(.019+.012*size))
+    eye.xy+=along*position.y*max(.027,speed*(.013+.011*size))
           + vec2(along.y,-along.x)*position.x*(.009+.008*size);
-    opacity*=.28+.17*size;
+    opacity*=(.31+.19*size)*(.74+.26*smoothstep(1.,4.,-eye.z));
   }
   lamp=vec3(0.);
   if(uNight>.02) {
@@ -101,5 +108,93 @@ export class Precipitation extends THREE.Mesh {
     u.uFlake.value=+(w.snowfall>w.rain);
     const f=G.uFogA.value;
     u.uC.value.setRGB(f.r*1.72+.03,f.g*1.72+.031,f.b*1.68+.034);
+  }
+}
+
+// World-anchored rain crowns. One instanced submission, five ballistic
+// droplets per active patch. Refresh only cells entering the local grid.
+const dropsPerHit=5;
+export class RainImpacts extends THREE.Mesh {
+  constructor() {
+    const g=new THREE.InstancedBufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute([-.5,-.5,0,.5,-.5,0,.5,.5,0,-.5,.5,0],3));
+    g.setIndex([0,1,2,0,2,3]);
+    g.setAttribute('hit',new THREE.InstancedBufferAttribute(new Float32Array(17*17*4),4,false,dropsPerHit)
+      .setUsage(THREE.DynamicDrawUsage));
+    g.instanceCount=0;
+    super(g,new THREE.ShaderMaterial({
+      uniforms:{...G,reach:{value:8}},transparent:true,depthWrite:false,
+      vertexShader:`
+        attribute vec4 hit;
+        uniform float uTime,uRain,reach;
+        varying float alpha;
+        varying vec2 local;
+        void main(){
+          float id=mod(float(gl_InstanceID),5.);
+          float cycle=uTime*(1.32+hit.w*.72)+hit.w*31.;
+          float t=fract(cycle)*3.2;
+          vec3 rel=hit.xyz-cameraPosition;
+          float dist=length(rel);
+          float seed=fract(hit.w*17.+floor(cycle)*.618);
+          float life=.65+.31*fract(id*.76+seed);
+          if(t>=life || dist>reach || seed>uRain) {
+            gl_Position=vec4(2.,2.,2.,1.); return;
+          }
+          float theta=id*2.4+seed*6.283;
+          vec2 dir=vec2(cos(theta),sin(theta));
+          rel.xz+=dir*(.012+t*(.07+.125*seed))+vec2(.25,-.22)*(seed-.5);
+          rel.y+=.014+t*(life-t)*(.18+.22*seed);
+          vec3 eye=mat3(viewMatrix)*rel;
+          eye.xy+=position.xy*vec2(.014,.026)*(.84+.62*seed);
+          alpha=(1.-t/life)*(1.-smoothstep(reach*.52,reach,dist))*.84;
+          local=position.xy;
+          gl_Position=projectionMatrix*vec4(eye,1.);
+        }`,
+      fragmentShader:`
+        uniform vec3 uFogA;
+        uniform float uNight;
+        varying float alpha;
+        varying vec2 local;
+        void main(){
+          float a=alpha*(1.-smoothstep(.035,.25,dot(local,local)));
+          if(a<.012) discard;
+          gl_FragColor=vec4(uFogA*1.48+vec3(.25,.28,.31)*(1.-.72*uNight),a);
+        }`
+    }));
+    this.frustumCulled=false;
+    this.renderOrder=949;
+    this.visible=false;
+    this.cache=new Float64Array(17*17*2).fill(NaN);
+  }
+
+  update(p,w,limit,ground) {
+    if(w.rain<=.08 || w.snowfall>w.rain || Math.abs(p.y-ground(p.x,p.z))>10) {
+      this.visible=false;
+      this.geometry.instanceCount=0;
+      this.radius=0;
+      return;
+    }
+    const radius=limit<=4200?5:8, step=1.12;
+    const x0=Math.floor(p.x/step), z0=Math.floor(p.z/step);
+    if(this.radius===radius && this.x0===x0 && this.z0===z0)return;
+    this.radius=radius; this.x0=x0; this.z0=z0;
+    this.material.uniforms.reach.value=step*radius;
+    const hit=this.geometry.attributes.hit;
+    let count=0;
+    for(let i=x0-radius;i<=x0+radius;i++) for(let j=z0-radius;j<=z0+radius;j++) {
+      const addr=2*(((i%17+17)%17)*17+(j%17+17)%17);
+      const key=i*65536+j;
+      const seed=(Math.imul((Math.imul(i,73856093)^Math.imul(j,19349663)),1597334677)>>>0)/4294967296;
+      const x=(i+.1+.8*seed)*step, z=(j+.1+.8*((seed*61)%1))*step;
+      if(this.cache[addr]!==key) {
+        this.cache[addr]=key;
+        this.cache[addr+1]=ground(x,z);
+      }
+      const y=this.cache[addr+1];
+      if(Number.isFinite(y)) hit.setXYZW(count++,x,y,z,seed);
+    }
+    hit.needsUpdate=true;
+    this.geometry.instanceCount=count*dropsPerHit;
+    this.visible=count>0;
   }
 }
