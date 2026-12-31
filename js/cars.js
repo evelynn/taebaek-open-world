@@ -128,6 +128,21 @@ class Lots {
     for (const k in this.K) this.K[k].count = 0; for (const v of V) { const I = this.K[v.type], n = I.count; if (n >= 700) continue; if (!v.lm) v.lm = this.M.compose(v.p, v.q, this.sc).toArray(new Float32Array(16)); I.instanceMatrix.array.set(v.lm, n * 16); I.instanceColor.setXYZ(n, v.c.r, v.c.g, v.c.b); I.count++; } this.n = V.length; for (const k in this.K) { const I = this.K[k]; I.visible = I.count > 0; if (!I.count) continue; for (const [a, s] of [[I.instanceMatrix, 16], [I.instanceColor, 3]]) { a.clearUpdateRanges(); a.addUpdateRange(0, I.count * s); a.needsUpdate = true; } } }
 }
 Lots.n = 0;
+// Closed eight-sided shells for the taxi sign and the emergency light bar.
+function roofPod(g, x, z, sections) {
+  let prev;
+  for (const [y, w, d, bevel] of sections) {
+    const ring = [[-w,-d+bevel],[-w,d-bevel],[-w+bevel,d],[w-bevel,d],
+      [w,d-bevel],[w,-d+bevel],[w-bevel,-d],[-w+bevel,-d]].map(([a,b])=>[x+a,y,z+b]);
+    for (let i=0;i<8;i++) {
+      const j=(i+1)%8;
+      if (prev) g.quad(prev[i],prev[j],ring[j],ring[i]);
+      else g.tri([x,y,z],ring[j],ring[i]);
+      if (y===sections[sections.length-1][0]) g.tri([x,y,z],ring[i],ring[j]);
+    }
+    prev=ring;
+  }
+}
 export class Fleet { // draws every vehicle in the game with a handful of instanced meshes
   constructor(scene) {
     this.scene = scene; const C = W.cars, U0 = { uPlate: { value: plates() }, uDest: { value: signs() } }; this.K = {}; const cap = 130; this.lk = 1;
@@ -142,8 +157,13 @@ export class Fleet { // draws every vehicle in the game with a handful of instan
   }
   extra(k, T, cap) { const out = {}; const mk = (g, m, n = cap) => { const I = new THREE.InstancedMesh(g, m, n); I.frustumCulled = false; I.castShadow = true; I.receiveShadow = true; I.count = 0; I.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.scene.add(I); return I; };
     if (k === 'truck') { const l = new Geo(), r = rng(4); for (let i = 0; i < 9; i++) l.box(-.55 + (i % 3) * .55, 1.06 + (i > 5 ? .4 : 0), -2.0 + (i / 3 | 0) % 2 * .75 + (i > 5 ? .25 : 0), .25, .2, .33, r() * .2); out.b = mk(l.build(), std({ color: 0xa88a5e, roughness: .9 }, { key: 'std' })); }
-    if (k === 'sedan') { const t = new Geo(); t.box(0, 1.508, -.32, .20, .055, .075); t.box(0, 1.445, -.32, .16, .012, .06); out.taxi = mk(t.build(), std({ color: 0xf2d34a, emissive: 0xffc840, emissiveIntensity: 1, roughness: .4 }, { key: 'glow2', color: 'totalEmissiveRadiance*=.25+uNight*2.2;' }), 24); const p = new Geo(); p.box(0, 1.475, -.32, .56, .030, .13); for (const s of [-1, 1]) p.box(s * .42, 1.445, -.32, .03, .02, .10); out.pol = mk(p.build(), std({ color: 0x202226, roughness: .3 }, { key: 'std' }), 12);
-      const R = new Geo(), B = new Geo(); R.box(-.33, 1.535, -.32, .21, .045, .12); B.box(.33, 1.535, -.32, .21, .045, .12); const lm = c => std({ color: 0x0a0a0a, emissive: c, emissiveIntensity: 0, roughness: .2 }, { key: 'std' }); out.red = mk(R.build(), lm(0xff1408), 12); out.blue = mk(B.build(), lm(0x1a50ff), 12); }
+    if (k === 'sedan') { const t = new Geo(); roofPod(t,0,-.32,[
+      [1.417,.19,.083,.035],[1.458,.234,.102,.04],
+      [1.564,.187,.057,.027],[1.58,.155,.043,.018]
+    ]); out.taxi = mk(t.build(), std({ color: 0xf2d34a, emissive: 0xffc840, emissiveIntensity: 1, roughness: .4 }, { key: 'glow2', color: 'totalEmissiveRadiance*=.25+uNight*2.2;' }), 24); const p = new Geo(); roofPod(p,0,-.32,[[1.455,.515,.107,.05],[1.496,.56,.134,.079]]); for (const s of [-1, 1]) p.box(s * .42, 1.445, -.32, .03, .02, .10); out.pol = mk(p.build(), std({ color: 0x202226, roughness: .3 }, { key: 'std' }), 12);
+      const R = new Geo(), B = new Geo(); for (const [g,x] of [[R,-.33],[B,.33]]) roofPod(g,x,-.32,[
+        [1.496,.214,.124,.063],[1.553,.209,.119,.061],[1.58,.18,.096,.05]
+      ]); const lm = c => std({ color: 0x0a0a0a, emissive: c, emissiveIntensity: 0, roughness: .2 }, { key: 'std' }); out.red = mk(R.build(), lm(0xff1408), 12); out.blue = mk(B.build(), lm(0x1a50ff), 12); }
     return out; }
   /** soft contact shadow that ties a body to the road, sun or no sun */
   blobs() { const g = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, vertexShader: 'attribute vec4 aTyres; varying vec4 tyres; varying vec2 u; varying float d; void main(){ tyres=aTyres; u=position.xz; vec4 w=instanceMatrix*vec4(position,1.); d=distance(w.xyz,cameraPosition); gl_Position=projectionMatrix*viewMatrix*w; }', fragmentShader: `varying vec2 u; varying vec4 tyres; varying float d;

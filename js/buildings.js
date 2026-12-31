@@ -665,10 +665,15 @@ export class Buildings {
     if (!bare) this.cb.hasPorch = true;
     if (!bare && available > .8) {
       const q = at(0, (available - .15) / 2);
-      g.box(q[0], y + 3.25, q[1], hw, .16, (available + .15) / 2, yaw);
+      // Recessed soffit and oversailing cap, both inside the surveyed clearance.
+      const depth=(available+.15)/2;
+      g.box(q[0],y+3.19,q[1],hw-.135,.10,depth-.095,yaw);
+      g.box(q[0],y+3.35,q[1],hw,.06,depth,yaw);
       if (available > 1.9) for (const side of [-1, 1]) {
         const p = at(side * w / 2, available - .75), gy = Math.min(y, heightAt(...p)) - .3;
-        g.box(p[0], (y + 3.1 + gy) / 2, p[1], .16, (y + 3.1 - gy) / 2, .16, yaw);
+        g.box(p[0], (y + 3.1 + gy) / 2, p[1], .122, (y + 3.1 - gy) / 2, .122, yaw);
+        g.box(p[0],y+3.02,p[1],.184,.08,.25,yaw);
+        g.box(p[0],(gy+y+.38)/2,p[1],.17,(y+.38-gy)/2,.17,yaw);
       }
     }
     const P = W.platforms = W.platforms || [], box = (s0, s1, o0, o1, top) => { const c4 = [at(s0, o0), at(s1, o0), at(s1, o1), at(s0, o1)], lo = Math.min(...c4.map(p => heightAt(...p))) - .4; if (lo >= top) return; const q = at((s0 + s1) / 2, (o0 + o1) / 2); g.box(q[0], (top + lo) / 2, q[1], (s1 - s0) / 2, (top - lo) / 2, (o1 - o0) / 2, yaw, 31); P.push({ p: c4, y: top }); };
