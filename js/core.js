@@ -66,10 +66,18 @@ vec3 aerial(vec3 c, vec3 wp){
   vec3 extinction=mix(vec3(.68,1.,1.50),vec3(.96,1.,1.045),air);
   vec3 depth=od*extinction*(1.-clear*(.16+.17*high))
             +bank*vec3(.88,1.,1.12)*(1.-.45*high);
+  // Let the first few metres stay legible in rain. The long path through
+  // a valley acquires a low cool layer, tapering off over high viewpoints.
+  float distanceMix=smoothstep(115.,1750.,L);
+  float lowPath=clamp(column,0.,1.);
+  float nearClear=mix(.8,1.,smoothstep(4.,72.,L));
+  float mist=distanceMix*(.026+.087*lowPath)*(.78+air*.84)*(1.-.64*uNight);
+  depth=depth*nearClear+mist*vec3(.75,.95,1.16);
   vec3 T=exp(-depth);
   float mu=clamp(dot(d,uSunDir),0.,1.);
   vec3 S=mix(uFogA,uFogB,fogPhase(mu));
   S*=mix(vec3(1.),vec3(.86,.941,1.04),clear*(1.-mu*mu));
+  S*=mix(vec3(1.),vec3(.86,.943,1.035),distanceMix*(1.-mu)*clear);
   return c*T+S*(1.-T);
 }`;
 SC.fog_fragment = `gl_FragColor.rgb = aerial(gl_FragColor.rgb, vWP);
