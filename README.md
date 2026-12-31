@@ -13,6 +13,14 @@
 
 ![태백의 아침](previews/dawn.jpg)
 
+## v1.5.0 · 남녀 주인공 모델 교체
+
+[3D 모델 직접 보기](https://evelynn.github.io/taebaek-open-world/travellers.html) · [정면·후면·얼굴](previews/hikers-v1.5.jpg) · [동작 비교](previews/motion-v1.5.jpg)
+
+- 두 주인공의 얼굴, 머리카락, 재킷, 손과 등산화를 새로 만들었습니다. 얼굴과 의상에 앞·옆·뒤 세 방향의 자료를 연결하고 후드, 팔꿈치, 바짓단과 밑창을 입체로 표현했습니다.
+- 둘러보기 페이지에서 드래그로 회전하고 마우스 휠이나 두 손가락으로 확대할 수 있습니다. 게임과 같은 모델과 동작을 쓰며 비교를 위해 배경과 조명을 고정했습니다. 게임 저장에는 영향을 주지 않습니다.
+- [게임 화면에서 본 여성 주인공](previews/highland/hiker-back-v1.5.jpg) · [게임 화면에서 본 남성 주인공](previews/highland/hiker-front-v1.5.jpg)
+
 ## v1.4.0 · 여행자와 첫 실행
 
 [인물 기준 이미지](data/travellers.webp) · [실시간 모델 정면과 측면](previews/travellers-v1.4.jpg)

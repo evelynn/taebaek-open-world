@@ -80,3 +80,39 @@ for(const fem of [false,true]) {
     assert.equal(anim.mixer.stats.actions.inUse,0);
   });
 }
+
+for(const fem of [false,true]){
+  test('Three-view projection stays on the correct atlas panels through a jump '+fem,()=>{
+    const body=model(fem), hero=traveller(body), anim=new Locomotion(body);
+    const meshes=body.o.children.filter(o=>o.isSkinnedMesh);
+    assert.equal(meshes[0].material.map,meshes[1].material.map);
+    for(const mesh of meshes){
+      const {uv,tailUV,viewMix,position}=mesh.geometry.attributes;
+      assert.equal(tailUV.count,position.count);
+      assert.equal(viewMix.count,position.count);
+      let side=false,rear=false,front=false;
+      for(let i=0;i<position.count;i++){
+        assert.ok(uv.getY(i)>2/3&&uv.getY(i)<1);
+        assert.ok(tailUV.getY(i)>1/3&&tailUV.getY(i)<2/3);
+        assert.ok(tailUV.getW(i)>0&&tailUV.getW(i)<1/3);
+        const s=viewMix.getX(i),b=viewMix.getY(i);
+        assert.ok(s>=-1e-6&&b>=-1e-6&&s+b<=1.000001);
+        front ||= s+b<.1; side ||= s>.9; rear ||= b>.9;
+      }
+      assert.ok(front && side && rear);
+    }
+    for(let j=0;j<30;j++){
+      anim.play(1/30,{sp:4,air:j>4&&j<23,motion:{}},()=>0);
+      body.o.updateMatrixWorld(true);
+      const p=new T.Vector3();
+      for(const mesh of meshes){
+        const {position}=mesh.geometry.attributes;
+        for(let i=0;i<position.count;i+=41){
+          mesh.applyBoneTransform(i,p.fromBufferAttribute(position,i));
+          assert.ok(p.y>-.25&&p.y<2.05&&Math.abs(p.z)<1.5&&Math.abs(p.x)<1);
+        }
+      }
+    }
+    anim.dispose();hero.dispose();
+  });
+}
