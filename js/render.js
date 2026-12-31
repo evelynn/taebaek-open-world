@@ -17,6 +17,9 @@ export const PRESETS = {
 export class Render {
   constructor(canvas, q) {
     const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, preserveDrawingBuffer: !!self.__TEST }); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.SRGBColorSpace; r.info.autoReset = false; { const sm = r.shadowMap, f = sm.render; sm.render = (l, sc, c) => { if (sm.autoUpdate || sm.needsUpdate) { SHADE.show(true); f.call(sm, l, sc, c); SHADE.show(false); } }; }
+    const gl=r.getContext(), debug=gl.getExtension('WEBGL_debug_renderer_info');
+    this.software=/swiftshader|llvmpipe|softpipe|software rasterizer/i.test(
+      gl.getParameter(debug ? debug.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
     this.scene = new THREE.Scene(); this.scene.fog = new THREE.FogExp2(0x9fb0c0, .0001); this.cam = new THREE.PerspectiveCamera(60, 1, .3, 16000); this.cam.layers.enable(5); this.q = q; this.farAt = new V3(1e9, 0, 0);
     this.final = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: { tDiffuse: { value: null }, tE: { value: null }, tAO: { value: null }, uAO: { value: 0 }, tD: { value: null }, uNF: { value: new THREE.Vector2(.3, 16000) }, uExp: { value: 1 }, uNt: G.uNight, uSnow: G.uSnow, uWet: G.uWet, uRays: {value:0}, uSh: { value: .14 }, uFx: { value: 0 }, uSat: { value: 1.22 }, uT: { value: 0 }, uVig: { value: .055 }, uHurt: { value: 0 }, uFade: { value: 0 }, uWarm: { value: 0 }, uSpeed: { value: 0 }, uReproject:{value:new THREE.Matrix4()}, uShutter:{value:0}, uHaze:{value:0}, uSunS: { value: new V3() }, uRes: { value: new THREE.Vector2(1, 1) } },
       vertexShader: 'varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
@@ -106,6 +109,19 @@ export class Render {
     this.fr = 0; this.setQuality(q);
   }
   setQuality(q) {
+    // CPU rasterizers keep multisample, reflection and shadow buffers in system RAM.
+    // Retain temporal AA, bloom and the selected scene density on these drivers.
+    if (this.software && !q.pixels) {
+      // Use incremental world loading and avoid a second copy in the GI worker.
+      q.pixels=800000;
+      q.msaa=0;
+      q.mir=0;
+      q.det=Math.min(q.det,512);
+      q.sh=Math.min(q.sh,1536);
+      q.far=Math.min(q.far,1024);
+      q.pen=0;
+      q.px=Math.min(q.px,1);
+    }
     G.uFx.value=q.ao || q.bloom ? 1 : 0;
     this.final.uniforms.uRays.value=q.bloom && (q.ao || q.taa) ? 1 : 0;
     this.q = q; this.final.uniforms.uFx.value = q.msaa ? 0 : q.pixels ? 2 : 1; this.final.uniforms.uSh.value = q.msaa ? .34 : .16; const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight), pr = pixelRatio(q,w,h,devicePixelRatio);

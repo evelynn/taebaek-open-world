@@ -115,3 +115,29 @@ test('taxi sign and emergency light shells fit the roof and have closed ends', a
     assert.ok(edges.size>0 && [...edges.values()].every(n=>n===2));
   }
 });
+
+test('software render limits preserve temporal AA and leave GPU presets alone', async () => {
+  const { Render, PRESETS } = await import('../js/render.js');
+  Object.assign(globalThis, {innerWidth:800, innerHeight:450, devicePixelRatio:1});
+  try {
+    for (const software of [true,false]) for (const name of ['low','mid','high','mobile']) {
+      const q={...PRESETS[name]};
+      // Match an already allocated viewport, avoiding a real GL context here.
+      const uniforms={uFx:{},uRays:{},uSh:{}};
+      const state={software,rt:{},viewportQ:q,vw:800,vh:450,pr:1,final:{uniforms}};
+      Render.prototype.setQuality.call(state,q);
+      if(!software || name==='mobile') assert.deepEqual(q,PRESETS[name]);
+      else {
+        assert.equal(q.pixels,800000);
+        assert.equal(q.msaa,0);
+        assert.equal(q.mir,0);
+        assert.equal(q.taa,PRESETS[name].taa);
+        assert.equal(q.bloom,PRESETS[name].bloom);
+      }
+    }
+  } finally {
+    delete globalThis.innerWidth;
+    delete globalThis.innerHeight;
+    delete globalThis.devicePixelRatio;
+  }
+});
