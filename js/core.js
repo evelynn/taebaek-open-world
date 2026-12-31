@@ -49,35 +49,22 @@ varying vec3 vWP;
 uniform vec3 uFogA,uFogB,uSunDir,uSunCol; uniform vec4 uFogD; uniform float uNight;
 vec3 aerial(vec3 c, vec3 wp){
   vec3 v=wp-cameraPosition; float L=length(v); vec3 d=v/max(L,1e-3);
-  float k=uFogD.y; float hy=d.y*L*k; float h0=exp(-max(cameraPosition.y-uFogD.z,-40.)*k);
-  float od=uFogD.x*L*h0*(abs(hy)>1e-3?(1.-exp(-hy))/hy:1.);
-  // Second low layer over the valley. Integrate density along the ray so a
-  // hillside remains distinct from a nearby street at the same elevation.
-  float air=smoothstep(.000085,.0015,uFogD.x);
-  float base=clamp((cameraPosition.y-uFogD.z)*.010,-.8,7.);
-  float endHeight=clamp((wp.y-uFogD.z)*.010,-.8,7.);
-  float rise=endHeight-base;
-  float column=abs(rise)<.003 ? exp(-base) : (exp(-base)-exp(-endHeight))/rise;
-  float bank=(.000026+.000075*air)*L*column*smoothstep(45.,440.,L);
-  // Integrate extinction before the exponential. Water droplets scatter
-  // more neutrally than dry air. Thin out the valley layer above the ridges.
-  float clear=(1.-air)*(1.-uNight);
-  float high=smoothstep(.12,1.65,endHeight);
-  vec3 extinction=mix(vec3(.68,1.,1.50),vec3(.96,1.,1.045),air);
-  vec3 depth=od*extinction*(1.-clear*(.16+.17*high))
-            +bank*vec3(.88,1.,1.12)*(1.-.45*high);
-  // Let the first few metres stay legible in rain. The long path through
-  // a valley acquires a low cool layer, tapering off over high viewpoints.
-  float distanceMix=smoothstep(115.,1750.,L);
-  float lowPath=clamp(column,0.,1.);
-  float nearClear=mix(.8,1.,smoothstep(4.,72.,L));
-  float mist=distanceMix*(.026+.087*lowPath)*(.78+air*.84)*(1.-.64*uNight);
-  depth=depth*nearClear+mist*vec3(.75,.95,1.16);
+  // Mean density on the camera-to-surface segment. Use the denser
+  // endpoint to keep the exponential bounded for downhill sight lines.
+  vec2 height=clamp((vec2(cameraPosition.y,wp.y)-uFogD.zz)*uFogD.y,-.38,8.);
+  float delta=abs(height.y-height.x);
+  float column=exp(-min(height.x,height.y))*
+    (delta<.005 ? 1.-delta*.5 : (1.-exp(-delta))/delta);
+  // Split total extinction into a persistent molecular background
+  // and the variable aerosol layer. Count precipitation only once.
+  float molecules=min(.000035,uFogD.x);
+  float aerosol=max(0.,uFogD.x-molecules)*column;
+  float droplets=smoothstep(.00011,.0012,uFogD.x);
+  vec3 scatter=mix(vec3(.92,1.,1.095),vec3(.99,1.,1.01),droplets);
+  vec3 depth=L*(molecules*vec3(.51,.98,1.87)+aerosol*scatter);
   vec3 T=exp(-depth);
   float mu=clamp(dot(d,uSunDir),0.,1.);
   vec3 S=mix(uFogA,uFogB,fogPhase(mu));
-  S*=mix(vec3(1.),vec3(.86,.941,1.04),clear*(1.-mu*mu));
-  S*=mix(vec3(1.),vec3(.86,.943,1.035),distanceMix*(1.-mu)*clear);
   return c*T+S*(1.-T);
 }`;
 SC.fog_fragment = `gl_FragColor.rgb = aerial(gl_FragColor.rgb, vWP);

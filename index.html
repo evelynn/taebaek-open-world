@@ -15,9 +15,13 @@
 #c{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none;touch-action:none;transition:opacity .9s}body[data-wait]{background:linear-gradient(#7fa6c4,#cfd8d6 56%,#7c8a66 56.4%,#3a4530)}body[data-wait] #c{opacity:0}#wait{display:none}body[data-wait] #wait{display:block;position:fixed;right:clamp(16px,3vw,40px);bottom:clamp(16px,3vw,36px);z-index:21;margin:0;padding:8px 14px;border-radius:4px;background:rgba(20,16,10,.62);color:#fff;font-weight:700;font-size:15px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
-<meta name="taebaek-build" content="v1.3.0">
+<meta name="taebaek-build" content="v1.4.0">
 <script type="importmap">{
   "imports": {
+    "./js/traveller.js": "./js/traveller.js?v=46d61eab3a",
+    "./js/locomotion.js": "./js/locomotion.js?v=c8b508c856",
+    "./js/later.js": "./js/later.js?v=a257589ecf",
+    "./js/clutter.js": "./js/clutter.js?v=9bc238e665",
     "./js/streetHardware.js": "./js/streetHardware.js?v=8d102d1f16",
     "./js/bends.js": "./js/bends.js?v=15bb00d4f6",
     "./js/weatherParticles.js": "./js/weatherParticles.js?v=af6faf2387",
@@ -31,12 +35,12 @@
     "./js/photoTrips.js": "./js/photoTrips.js?v=b52a5e4495",
     "three": "./vendor/three/build/three.module.js",
     "three/addons/": "./vendor/three/examples/jsm/",
-    "./js/buildings.js": "./js/buildings.js?v=d159ce0c10",
+    "./js/buildings.js": "./js/buildings.js?v=ea89ffb143",
     "./js/grounds.js": "./js/grounds.js?v=a5c010d572",
     "./js/highland.js": "./js/highland.js?v=e8923a7c18",
-    "./js/infra.js": "./js/infra.js?v=67876d1f0b",
+    "./js/infra.js": "./js/infra.js?v=037d6ee3bc",
     "./js/korea.js": "./js/korea.js?v=b5932e9f83",
-    "./js/landmarks.js": "./js/landmarks.js?v=87b5708342",
+    "./js/landmarks.js": "./js/landmarks.js?v=08c838255f",
     "./js/mapCorrections.js": "./js/mapCorrections.js?v=2f21b609a9",
     "./js/namedPlaces.js": "./js/namedPlaces.js?v=a9490f8238",
     "./js/roadview.js": "./js/roadview.js?v=8fd7eb3056",
@@ -49,9 +53,9 @@
     "./js/physics.js": "./js/physics.js?v=e5014ba34f",
     "./js/guidance.js": "./js/guidance.js?v=6f99d1319b",
     "./js/traces.js": "./js/traces.js?v=0d8773228e",
-    "./js/sky.js": "./js/sky.js?v=32a7dfa4fe",
+    "./js/sky.js": "./js/sky.js?v=c93d06cb43",
     "./js/lights.js": "./js/lights.js?v=42a62eb024",
-    "./js/core.js": "./js/core.js?v=3ce254ca26",
+    "./js/core.js": "./js/core.js?v=cbc491c556",
     "./js/mirror.js": "./js/mirror.js?v=dda39eb390",
     "./js/cars.js": "./js/cars.js?v=d2665ffe7a",
     "./js/reflections.js": "./js/reflections.js?v=fa0b1eb61c",
@@ -62,11 +66,11 @@
     "./js/places.js": "./js/places.js?v=2db92bf85f",
     "./js/mungok.js": "./js/mungok.js?v=5654b36d2a",
     "./js/heroes.js": "./js/heroes.js?v=028bee2952",
-    "./js/people.js": "./js/people.js?v=e13c50e59e",
+    "./js/people.js": "./js/people.js?v=df23ac5631",
     "./js/people_wear.js": "./js/people_wear.js?v=b546f4f0cb",
-    "./js/ui.js": "./js/ui.js?v=0a9c729b56",
+    "./js/ui.js": "./js/ui.js?v=c23c04ad80",
     "./js/mobile.js": "./js/mobile.js?v=d84dbb0108",
-    "./js/game.js": "./js/game.js?v=a2b7aa7377",
+    "./js/game.js": "./js/game.js?v=fd931fbc15",
     "./js/render.js": "./js/render.js?v=394455ed45",
     "./js/map.js": "./js/map.js?v=b2537cf9ac",
     "./js/rooms.js": "./js/rooms.js?v=ae99dcfb0b",
@@ -77,11 +81,11 @@
 </head>
 <body data-mode="load">
 <canvas id="c" tabindex="0" aria-label="태백 3D 화면"></canvas>
-<link rel="stylesheet" href="js/highland.css?v=28833c1af8">
+<link rel="stylesheet" href="js/highland.css?v=7dd541b38c">
 <div id="load">
   <div class="loadname">TAEBAEK</div><div class="wordmark"><h1>태백</h1><span aria-hidden="true">고<br>원</span></div>
   <div class="loading"><span id="lt" role="status">불러오는 중</span><output id="percent">2%</output>
-  <div class="track"><div id="bar"></div></div></div>
+  <div class="track" role="progressbar" aria-label="게임 준비" aria-valuemin="0" aria-valuemax="100" aria-valuenow="2"><div id="bar"></div></div></div>
 </div>
 <p id="wait" role="status">마을을 그리는 중…</p>
 <main id="title" hidden>
@@ -94,10 +98,10 @@
     <div id="avatar-choice" role="group" aria-label="새 게임 캐릭터">
       <span>새 게임 캐릭터</span>
       <button type="button" data-avatar="m" aria-pressed="true">
-        <img alt="" width="44" height="44" src="data:image/webp;base64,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">남성
+        <span class="portrait" aria-hidden="true"></span>남성
       </button>
       <button type="button" data-avatar="f" aria-pressed="false">
-        <img alt="" width="44" height="44" src="data:image/webp;base64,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">여성
+        <span class="portrait" aria-hidden="true"></span>여성
       </button>
     </div>
     <div class="acts"><button class="big" id="b-new">태백역에서 시작</button><button class="big alt" id="b-cont" hidden>이어서 하기</button><button class="big alt" id="b-load" hidden>불러오기</button></div>
@@ -109,7 +113,7 @@
     <button id="fest-toggle" aria-controls="fest-list" aria-expanded="false">계절 축제</button>
     <div id="fest-list" aria-label="계절 축제" hidden></div>
   </div>
-  <footer><details id="attribution"><summary>지도 및 제작 정보</summary><small>태백 오픈월드 v1.3.0 · 지도 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap 기여자</a> · 건물 국토교통부 GIS건물통합정보, © <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a>(ODbL) · 상호 소상공인시장진흥공단 상가(상권)정보 · 위성 <a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless</a> by EOX IT Services GmbH · 지형 Terrain Tiles · 헤드폰을 끼면 더 좋습니다</small></details>
+  <footer><details id="attribution"><summary>지도 및 제작 정보</summary><small>태백 오픈월드 v1.4.0 · 지도 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap 기여자</a> · 건물 국토교통부 GIS건물통합정보, © <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a>(ODbL) · 상호 소상공인시장진흥공단 상가(상권)정보 · 위성 <a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless</a> by EOX IT Services GmbH · 지형 Terrain Tiles · 헤드폰을 끼면 더 좋습니다</small></details>
     <div class="locator"><i></i> 강원특별자치도 태백시 <span>37°10′ N　128°59′ E</span></div>
   </footer>
   <section id="panorama" aria-label="풍경 감상" hidden>
@@ -150,7 +154,10 @@
 @media(max-height:560px) and (min-width:761px){.nav{transform:scale(.72);transform-origin:left bottom}.where{left:186px}[data-touch] .nav{transform:none;top:56px;width:104px}[data-touch] #mini{width:104px;height:104px}[data-touch] .where{left:132px;top:62px}[data-touch] #spd{top:auto;bottom:10px;right:auto;left:50%;transform:translateX(-50%) scale(.6);transform-origin:bottom}}
 @media(max-height:560px){#title h1{font-size:clamp(64px,24vh,110px)}#title p{margin:10px 0 14px;font-size:16px}#title .acts{margin-bottom:10px}#title small{margin-top:8px}}
 </style>
-<div id="hud" hidden><div class="goal"><div id="bearing" hidden><i id="needle"></i><span id="waypoint"></span><span id="distance"></span></div><span id="maneuver" hidden></span><p id="goal"></p><div id="job" hidden></div><div id="meter" hidden><span id="ml"></span><div><i id="mv"></i></div></div></div><div class="top"><div id="money"></div><div class="t"><span id="clock"></span> · <span id="wx"></span></div><div id="heat" role="img" hidden></div></div><div class="nav"><canvas id="mini" width="420" height="420" aria-label="미니맵"></canvas><div class="bars"><span>체력</span><div><i id="hp"></i></div><span id="stl">기력</span><div><i id="st"></i></div></div></div><div class="where"><b id="street"></b><span id="area"></span></div><div id="spd" hidden><div id="ring"><span id="kmh">0</span><small>km/h</small></div><div id="gear"></div></div><div id="radio"></div><div id="zone"></div><div id="prompt" hidden></div><div id="say" role="status"></div><div id="toasts" aria-live="polite"></div><div id="bubbles" aria-hidden="true"></div><div id="touch" hidden><div id="stick"><div id="knob"></div></div><button id="gas" hidden>가속</button><button id="brake" hidden>제동</button><button id="tj">점프</button><button id="te">행동</button><button id="tf">차</button><button id="tm">지도</button><button id="tg">메뉴</button><button id="tv">시점</button><button id="th">경적</button></div></div>
+<div id="hud" hidden><div class="goal"><div id="bearing" hidden><i id="needle"></i><span id="waypoint"></span><span id="distance"></span></div><span id="maneuver" hidden></span><p id="goal"></p><div id="job" hidden></div><div id="meter" hidden><span id="ml"></span><div><i id="mv"></i></div></div></div><div class="top"><div id="money"></div><div class="t"><span id="clock"></span> · <span id="wx"></span></div><div id="heat" role="img" hidden></div></div><div class="nav"><canvas id="mini" width="420" height="420" aria-label="미니맵"></canvas><div class="bars"><span>체력</span><div><i id="hp"></i></div><span id="stl">기력</span><div><i id="st"></i></div></div></div><div class="where"><b id="street"></b><span id="area"></span></div><section id="spd" aria-label="주행 계기판" hidden>
+  <div id="ring"><span id="gear"></span><span id="kmh">0</span><small>km/h</small></div>
+  <div class="gauges"><span>연료 <b id="tank"></b></span><span>차량 <b id="condition"></b></span></div>
+</section><div id="radio"></div><div id="zone"></div><div id="prompt" hidden></div><div id="say" role="status"></div><div id="toasts" aria-live="polite"></div><div id="bubbles" aria-hidden="true"></div><div id="touch" hidden><div id="stick"><div id="knob"></div></div><button id="gas" hidden>가속</button><button id="brake" hidden>제동</button><button id="tj">점프</button><button id="te">행동</button><button id="tf">차</button><button id="tm">지도</button><button id="tg">메뉴</button><button id="tv">시점</button><button id="th">경적</button></div></div>
 <style>
 #panel{position:fixed;inset:0;background:rgba(24,19,12,.42);display:grid;place-items:center;padding:clamp(10px,3vw,36px);z-index:25}
 .sheet{background:var(--paper);width:min(1080px,100%);height:min(760px,100%);border-radius:6px;box-shadow:0 24px 80px rgba(0,0,0,.45);display:flex;flex-direction:column;overflow:hidden}
@@ -164,7 +171,15 @@
 .slot{display:grid;grid-template-columns:112px 1fr auto;gap:14px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}.slot.auto{grid-template-columns:1fr auto}.slot b,.slot span{display:block}.slot span{color:var(--mute);font-size:14px}.slot .pic{width:112px;height:63px;border-radius:4px;overflow:hidden;background:rgba(90,74,50,.16)}.slot .pic img{width:100%;height:100%;object-fit:cover;display:block}.acts2{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}.acts2 .btn{padding:9px 13px}.btn.alt{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--line)}.code{width:100%;margin-top:12px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;color:var(--ink);background:rgba(255,255,255,.5);border:1px solid var(--line);border-radius:4px;padding:10px;resize:vertical;word-break:break-all}@media(max-width:640px){.slot{grid-template-columns:84px 1fr}.slot .pic{width:84px;height:48px}.slot .acts2{grid-column:1/-1;justify-content:flex-start}}.chips{display:flex;flex-wrap:wrap;gap:8px}.chip{border:1.5px solid var(--line);background:none;border-radius:4px;padding:9px 18px;min-height:44px;font-weight:700}.chip[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--paper)}.range{display:grid;grid-template-columns:1fr auto;gap:2px 12px;margin-top:20px;font-weight:700;max-width:520px}.range input{grid-column:1/-1;width:100%;height:32px;accent-color:var(--red)}output{font-variant-numeric:tabular-nums;color:var(--mute)}
 #mapw{flex:1;position:relative;min-height:0}#big{width:100%;height:100%;display:block;touch-action:none;cursor:grab}.mz{position:absolute;right:14px;top:14px;display:grid;gap:6px}.mz button{width:46px;height:46px;border:0;background:var(--paper);border-radius:4px;font-weight:900;font-size:20px;box-shadow:0 2px 8px rgba(0,0,0,.25)}.mz #clr{font-size:13px;line-height:1.35;padding:0 4px;word-break:keep-all}#streetPreview{position:relative;display:block;width:clamp(120px,20vw,220px);aspect-ratio:16/9;border-radius:4px;overflow:hidden;color:#fff}#streetPreview img{display:block;width:100%;height:100%;object-fit:cover}#streetPreview span{position:absolute;left:0;bottom:0;background:#143f3dea;font-size:12px;padding:3px 8px;border-radius:0 4px 0 0}#pick{position:absolute;left:14px;bottom:14px;background:var(--paper);border-radius:4px;padding:14px 18px;box-shadow:0 6px 22px rgba(0,0,0,.3);display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;max-width:calc(100% - 28px)}#pname{font-weight:900;display:block}#pdist{color:var(--mute);font-size:14px}.att{position:absolute;right:10px;bottom:8px;font-size:13px;background:rgba(247,242,230,.85);padding:1px 7px}
 </style>
-<div id="panel" role="dialog" aria-modal="true" aria-label="메뉴" hidden><div class="sheet"><div class="bar2"><div id="tabs" role="tablist"><button data-tab="story" role="tab">이야기</button><button data-tab="map" role="tab">지도</button><button data-tab="menu" role="tab">일과 수집</button><button data-tab="biz" role="tab">차고와 가게</button><button data-tab="rec" role="tab">기록</button><button data-tab="time" role="tab">시간과 날씨</button><button data-tab="save" role="tab">저장</button><button data-tab="set" role="tab">설정</button></div><button id="x">닫기</button></div><p id="note" role="status" hidden></p><div id="body"></div><div id="mapw" hidden><canvas id="big"></canvas><div class="mz"><button id="zin" aria-label="확대">＋</button><button id="zout" aria-label="축소">－</button><button id="clr">길 지우기</button></div><div id="pick" hidden><a id="streetPreview" hidden target="_blank" rel="noopener"><img alt=""><span>거리 비교 ↗</span></a><div><span id="pname"></span><span id="pdist"></span></div><button class="btn" id="go">길 안내</button><button class="btn" id="fly">바로 이동</button></div><div class="att">© OpenStreetMap 기여자 · Overture Maps</div></div></div></div>
+<div id="panel" role="dialog" aria-modal="true" aria-label="메뉴" hidden><div class="sheet"><div class="bar2">
+  <div class="menu-top"><strong>태백 <span>여행 메뉴</span></strong><button id="x" type="button" aria-label="메뉴 닫기">닫기 <span aria-hidden="true">×</span></button></div>
+  <div id="tabs" role="tablist" aria-label="여행 메뉴">
+    <button data-tab="menu" role="tab">활동</button><button data-tab="map" role="tab">지도</button>
+    <button data-tab="story" role="tab">이야기</button><button data-tab="rec" role="tab">기록</button>
+    <button data-tab="biz" role="tab">차고·가게</button><button data-tab="time" role="tab">시간·날씨</button>
+    <button data-tab="save" role="tab">저장</button><button data-tab="set" role="tab">설정</button>
+  </div>
+</div><p id="note" role="status" hidden></p><div id="body"></div><div id="mapw" hidden><canvas id="big"></canvas><div class="mz"><button id="zin" aria-label="확대">＋</button><button id="zout" aria-label="축소">－</button><button id="clr">길 지우기</button></div><div id="pick" hidden><a id="streetPreview" hidden target="_blank" rel="noopener"><img alt=""><span>거리 비교 ↗</span></a><div><span id="pname"></span><span id="pdist"></span></div><button class="btn" id="go">길 안내</button><button class="btn" id="fly">바로 이동</button></div><div class="att">© OpenStreetMap 기여자 · Overture Maps</div></div></div></div>
 <style>
 #dlg{position:fixed;left:0;right:0;bottom:0;z-index:16;padding:22px max(24px,calc(50vw - 400px)) 34px;min-height:172px;background:rgba(20,16,11,.95);color:#fff;cursor:pointer}#dlg b{display:block;font:900 24px/1.2 "Black Han Sans","Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#ffd98a}#dlg p{margin:8px 0 14px;font-size:19px;font-weight:600;text-wrap:pretty;max-width:56ch}#db{display:flex;gap:10px;align-items:center;font-weight:700;font-size:15px}#db .btn{background:var(--paper);color:var(--ink)}#db .btn.alt{background:transparent;color:#fff;box-shadow:inset 0 0 0 1.5px rgba(247,242,230,.6)}
 body[data-cine]::before{content:"";position:fixed;inset:0 0 auto;height:9vh;background:rgba(20,16,11,.95);z-index:15}body[data-cine] #hud>:not(#toasts){opacity:0}body[data-cine] #touch{display:none}
@@ -181,7 +196,7 @@ body[data-cine]::before{content:"";position:fixed;inset:0 0 auto;height:9vh;back
 <div id="dlg" role="dialog" aria-live="polite" hidden><b id="dn"></b><p id="dt"></p><div id="db"></div></div>
 <div id="card" role="status" hidden></div>
 <div id="vf" hidden><i></i><i></i><i></i><i></i><span id="vt"></span><div class="vb"><button id="vx">끝내기</button><button id="vs" aria-label="사진 찍기"></button></div><span id="vh">클릭 또는 Enter 촬영 · WASD 이동 · 휠 확대 · P 끝내기</span><div id="vfl"></div></div>
-<link rel="stylesheet" href="js/mobile.css?v=be682d3def">
+<link rel="stylesheet" href="js/mobile.css?v=5c73444edf">
 <style>
 body[data-mode="error"] #load{z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:20px;padding:22px}
 body[data-mode="error"] #load .loading{position:static;transform:none;justify-content:center}
@@ -211,6 +226,9 @@ body[data-mode="error"] #lt{max-width:100%;text-align:center;line-height:1.65;wo
   };
   self.bootDone = () => {
     if (self.bootFailed) return;
+    byId('load').hidden = true;
+    byId('title').hidden = false;
+    document.body.dataset.mode = 'title';
     self.ready = 1;
     clear();
   };
@@ -262,6 +280,6 @@ body[data-mode="error"] #lt{max-width:100%;text-align:center;line-height:1.65;wo
   self.bootProgress();
 })();
 </script>
-<script type="module" src="js/main.js?v=66125133f9" onerror="bootFail()"></script>
+<script type="module" src="js/main.js?v=14ad5ac538" onerror="bootFail()"></script>
 </body>
 </html>

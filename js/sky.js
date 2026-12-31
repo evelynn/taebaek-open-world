@@ -106,7 +106,7 @@ export class Sky {
           float hz=smoothstep(.012,.16,d.y); c=mix(c,cc/max(a,1e-3),a*hz*(1.-.7*uNight*(1.-uCloud))); }
         // haze sits on the horizon with the same colours the ground haze uses
         vec3 hc=mix(uFogA,uFogB,fogPhase(mu)); float hf=exp(-max(d.y,0.)*mix(15.,2.2,clamp(uFogD.x*900.,0.,1.)));
-        c=mix(c,hc,hf*clamp(.55+uFogD.x*700.,0.,1.)); c=mix(c,hc,clamp((uFogD.x-.0009)*700.,0.,.97)*exp(-max(d.y,0.)*.7)); if(d.y<0.) c=mix(hc,uGroundC,uDisk>.5?0.:smoothstep(0.,-.12,d.y));
+        c=mix(c,hc,hf*clamp(.51+uFogD.x*580.,0.,1.)); if(d.y<0.) c=mix(hc,uGroundC,uDisk>.5?0.:smoothstep(0.,-.12,d.y));
         // Moving rain band below the cloud volume. Two noise reads per
         // sky pixel during rain, independent of the ray-march sample count.
         if(uRain>.01 && d.y>.0) {
@@ -187,7 +187,7 @@ export class Sky {
       const cl = this.U.uCloudCol.value, cs = this.U.uCloudSh.value, si = useMoon ? .05 : this.sun.intensity / Math.max(dim, .05) * .27; cl.setRGB(sc.r * si, sc.g * si, sc.b * si).multiplyScalar(1 - oc * .72); cs.setRGB(lerp(z[0], la, .45) * .95, lerp(z[1], la, .45) * .98, lerp(z[2], la, .45)).multiplyScalar(1 - oc * .25); this.U.uGroundC.value.setRGB(A[0] * .30 + sc.r * this.sun.intensity * .008, A[1] * .29 + sc.g * this.sun.intensity * .0075, A[2] * .27 + sc.b * this.sun.intensity * .0065); this.envDirty = true; } }
     const mist = this.mist = Math.exp(-(((this.hour - 7.5) / 1.0) ** 2)) * (1 - w.fog) * (1 - w.rain) * { autumn: 1, spring: .8, summer: .7, winter: .45 }[this.season];
     { const k = this.force ? 1 : 1 - Math.exp(-dt * 1.5), mi = mist, tA = this.tA || (this.tA = new THREE.Color()), tB = this.tB || (this.tB = new THREE.Color()); tA.copy(this.fA); tB.copy(this.fB); if (mi > .01) { const l = tA.r * .3 + tA.g * .55 + tA.b * .15, m = mi * .86; tA.setRGB(lerp(tA.r, l * 1.02, m), lerp(tA.g, l * 1.10, m), lerp(tA.b, l * 1.26, m)); const l2 = tB.r * .3 + tB.g * .55 + tB.b * .15; tB.setRGB(lerp(tB.r, l2 * 1.35, m * .6), lerp(tB.g, l2 * 1.0, m * .6), lerp(tB.b, l2 * .78, m * .6)); } G.uFogA.value.lerp(tA, k); G.uFogB.value.lerp(tB, k); }
-    G.uFogD.value.set(.000066 + w.cloud * .00004 + w.fog * w.fog * .0023 + w.rain * .0006 + w.snowfall * .0016 + night * .00004 + mist * .00062, lerp(lerp(.0021, .0085, w.fog), .0125, mist), lerp(60, 34, mist), this.shR || 85);
+    G.uFogD.value.set(.000105 + w.cloud * .000048 + w.fog * w.fog * .002 + w.rain * .00048 + w.snowfall * .0014 + mist * .00052, lerp(lerp(.00135, .005, w.fog), .008, mist), lerp(60, 34, mist), this.shR || 85);
     this.U.uCloud.value = w.cloud; this.U.uMoon.value.copy(M); this.U.uStars.value = .20 * sstep(.72, 1, night) * (1 - sstep(.4, .9, w.cloud)) * (1 - w.fog);
     if (this.envDirty && (this.envAge > 6 || this.force)) { this.envAge = 0; this.envDirty = false; const rt = this.pmrem.fromScene(this.envScene, 0, .1, 100); this.scene.environment = rt.texture; this.envRT && this.envRT.dispose(); this.envRT = rt; }
     this.scene.environmentIntensity = lerp(1, 1.7, night); this.exposure = lerp(lerp(.92, 1.55, oc), 1.42, night) * lerp(1, 1.6, sstep(.35, .02, S.y) * (1 - night) * (1 - oc * .6)) * (1 + .80 * G.uTwi.value);

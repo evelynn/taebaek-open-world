@@ -32,7 +32,14 @@ export class Chunks { constructor(scene, mat, cs = 200, attrs, shadow = false) {
 const face = (G2, a, b, c, d, n) => { const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [d[0] - a[0], d[1] - a[1], d[2] - a[2]]; ((u[1] * w[2] - u[2] * w[1]) * n[0] + (u[2] * w[0] - u[0] * w[2]) * n[1] + (u[0] * w[1] - u[1] * w[0]) * n[2]) > 0 ? G2.quad(a, b, c, d, n) : G2.quad(b, a, d, c, n); };
 
 export class Roads {
-  constructor(scene) { this.scene = scene; this.signals = []; this.lamps = []; this.r = rng(77); this.junctions(); planEdges(this); this.walks(); this.paint(); this.furniture(); }
+  constructor(scene) { this.scene = scene; this.signals = []; this.lamps = []; this.r = rng(77); }
+  *build() {
+    this.junctions();
+    planEdges(this); yield;
+    this.walks(); yield;
+    this.paint(); yield;
+    this.furniture();
+  }
   junctions() { // how far each road end must stand back from its node
     for (const r of W.roads) for (const [e, n] of [['ta', r.a], ['tb', r.b]]) { let m = 0; const inc = W.inc[n]; if (inc.length > 2) for (const [q] of inc) if (q !== r) m = Math.max(m, q.w); r[e] = inc.length > 2 ? m + 1.2 : 0; }
     this.nodeInfo = W.nodes.map((p, i) => { const maj = W.inc[i].filter(([r]) => r.maj && r.len > 16); return { i, p, maj, deg: W.inc[i].length }; });

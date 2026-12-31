@@ -27,6 +27,8 @@ def check(browser, preset, url):
     page.wait_for_function("self.ready || self.bootFailed", polling=500)
     assert page.evaluate("!!self.ready"), page.locator("#lt").inner_text()
     assert page.locator("#b-cont").is_visible()
+    assert page.locator("#load").is_hidden()
+    assert page.locator("#load [role=progressbar]").get_attribute("aria-valuenow") == "100"
     print(preset, page.evaluate("""()=>({heap:performance.memory?.usedJSHeapSize,
       renderer:GAME.R.r.info.memory, elapsed:performance.now()})"""), flush=True)
     assert page.evaluate("""()=>{
@@ -55,11 +57,24 @@ def check(browser, preset, url):
       return [g.mode,g.pl.avatar,g.car?.fuel,g.valid(g.snap())];
     }""") == ["car", "f", 0.5, True]
     assert page.evaluate("""()=>{
+      const g=GAME, c=g.car, previous=c.fw, el=id=>document.getElementById(id);
+      c.fw=-5; g.ui.tick(.016); c.fw=previous;
+      const valid=!el('spd').hidden && el('kmh').textContent==='18' &&
+        el('gear').textContent==='R' && el('tank').textContent==='50%';
+      g.ui.show('menu');
+      el('x').click();
+      if(!el('panel').hidden) return false;
+      g.ui.show('map');
+      dispatchEvent(new KeyboardEvent('keydown',{code:'Escape'}));
+      return valid && el('panel').hidden;
+    }""")
+    assert page.evaluate("""()=>{
       const g=GAME, d=g.snap();
       if (g.loadData({...d,st:{cars:[{t:'unknown'}]}})) return false;
       g.apply({...d,car:null});
       g.save();
-      return g.mode==='foot' && g.valid(JSON.parse(localStorage.getItem('taebaek-v1')));
+      g.ui.tick(.016);
+      return document.getElementById('spd').hidden && g.mode==='foot' && g.valid(JSON.parse(localStorage.getItem('taebaek-v1')));
     }""")
     assert page.evaluate("""()=>{
       const g=GAME, body=document.getElementById('body');

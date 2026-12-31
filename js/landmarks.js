@@ -43,8 +43,34 @@ function letteredBoard(w,h) {
 export class Landmarks {
   constructor(scene, B, rail) {
     this.scene = scene; this.B = B; this.rail = rail; this.anim = []; this.bag = new Bag(); this.r = rng(404); this.mat = std({ color: 0xffffff, vertexColors: true, roughness: .72 }, { key: 'prop', color: `{ vec4 n=texture2D(uNoise,vWP.xz*.3+vWP.y*.21); diffuseColor.rgb*=.86+.24*n.r; }` }); this.glow = []; this.poi = {}; for (const p of W.poi) (this.poi[p[0]] = this.poi[p[0]] || []).push(p);
-    W.platforms = W.platforms || []; W.bareC = [[-6, -1290, 38.5], [92, -1312, 45]]; W.isBare = (x, z) => { for (const c of W.bareC) if ((x - c[0]) ** 2 + (z - c[1]) ** 2 < c[2] * c[2]) return true; return false; }; this.arcL = []; this.station(); this.terminal(); this.railFascia(); this.pineCourt(); this.carePath(); this.pond(); this.towerBridge(); this.arts(); this.fire(); this.square(); this.temple(); this.pavilion(); this.waterfall(); this.churches(); this.gas(); this.power(); this.schools(); this.wind(); this.market(); this.busStops(); this.summit(); this.oldStream(); this.spot = spot; places(this);
-    const m = new THREE.Mesh(this.bag.build(), this.mat); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.matrixAutoUpdate = false; scene.add(m);
+  }
+  *build() {
+    W.platforms = W.platforms || []; W.bareC = [[-6, -1290, 38.5], [92, -1312, 45]]; W.isBare = (x, z) => { for (const c of W.bareC) if ((x - c[0]) ** 2 + (z - c[1]) ** 2 < c[2] * c[2]) return true; return false; }; this.arcL = [];
+    this.station(); yield;
+    this.terminal(); yield;
+    this.railFascia(); yield;
+    this.pineCourt(); yield;
+    this.carePath(); yield;
+    this.pond(); yield;
+    this.towerBridge(); yield;
+    this.arts(); yield;
+    this.fire(); yield;
+    this.square(); yield;
+    this.temple(); yield;
+    this.pavilion(); yield;
+    this.waterfall(); yield;
+    this.churches(); yield;
+    this.gas(); yield;
+    this.power(); yield;
+    this.schools(); yield;
+    this.wind(); yield;
+    this.market(); yield;
+    this.busStops(); yield;
+    this.summit(); yield;
+    this.oldStream(); yield;
+    this.spot = spot; yield;
+    places(this); yield;
+    const m = new THREE.Mesh(this.bag.build(), this.mat); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.matrixAutoUpdate = false; this.scene.add(m);
   }
   frame(b) { // local axes of a footprint: x along the long side, z out of the front
     const P = b.p, n = P.length; let bi = 0, bl = 0; for (let i = 0; i < n; i++) { const q = P[(i + 1) % n], l = Math.hypot(q[0] - P[i][0], q[1] - P[i][1]); if (l > bl) { bl = l; bi = i; } } const a = P[bi], q = P[(bi + 1) % n], T = [(q[0] - a[0]) / bl, (q[1] - a[1]) / bl], N = [-T[1], T[0]]; let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9; for (const p of P) { const u = p[0] * T[0] + p[1] * T[1], v = p[0] * N[0] + p[1] * N[1]; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); } const cu = (u0 + u1) / 2, cv = (v0 + v1) / 2; return { c: [T[0] * cu + N[0] * cv, T[1] * cu + N[1] * cv], T, N, w: u1 - u0, d: v1 - v0 }; }

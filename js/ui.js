@@ -11,7 +11,18 @@ const won = n => Math.round(n).toLocaleString('ko-KR');
 const SEASON = { spring: '봄', summer: '여름', autumn: '가을', winter: '겨울' }, WEATHER = { clear: '맑음', cloudy: '흐림', rain: '비', snow: '눈', fog: '안개' };
 export class UI {
   constructor(g) { this.g = g; g.ui = this; this.open = null; this.q = []; this.bind(); this.mv = { x: 0, z: 0, k: .3, dpr: 1 }; }
-  bind() { $('panel').addEventListener('keydown', e => { if (e.key !== 'Tab') return; const f = [...$('panel').querySelectorAll('button,input,a[href]')].filter(b => !b.disabled && b.offsetParent); if (!f.length) return; const i = f.indexOf(document.activeElement); if (e.shiftKey && i <= 0) { f[f.length - 1].focus(); e.preventDefault(); } else if (!e.shiftKey && i === f.length - 1) { f[0].focus(); e.preventDefault(); } }); $('dlg').addEventListener('click', () => this.g.story.tap()); $('card').addEventListener('click', () => this.g.story.hideCard()); $('vs').addEventListener('click', () => this.g.story.shutter()); $('vx').addEventListener('click', () => this.g.photo()); $('prompt').addEventListener('click', () => { const p = this.g.prompt(); if (p) p[3] === 'unstick' ? this.g.unstick() : p[0] === 'F' ? this.g.toggleCar() : this.g.interact(); }); $('panel').addEventListener('click', e => { if (e.target.id === 'panel') this.close(); }); $('x').addEventListener('click', () => this.close()); for (const b of document.querySelectorAll('[data-tab]')) b.addEventListener('click', () => this.show(b.dataset.tab)); const c = $('big'); mapGestures(this,c); c.addEventListener('wheel', e => { e.preventDefault(); this.zoom(Math.exp(-e.deltaY * .0014), e); }, { passive: false }); $('zin').addEventListener('click', () => this.zoom(1.4)); $('zout').addEventListener('click', () => this.zoom(1 / 1.4)); $('go').addEventListener('click', () => { const p = this.pk; if (!p) return; this.g.map.setPin(p); this.g.au.ok(); this.drawBig(); $('pick').hidden = true; }); $('fly').addEventListener('click', () => { const p = this.pk; if (p) { $('pick').hidden = true; const event=p[0]==='festival'&&events[this.g.sky.season].find(e=>e[0]===p[1]);
+  bind() {
+    $('tabs').addEventListener('keydown',e=>{
+      if(!['ArrowRight','ArrowLeft','Home','End'].includes(e.key)) return;
+      const list=[...$('tabs').querySelectorAll('button')];
+      const i=list.indexOf(e.target);
+      if(i<0) return;
+      e.preventDefault();
+      const next=e.key==='Home'?0:e.key==='End'?list.length-1:
+        (i+list.length+(e.key==='ArrowRight'?1:-1))%list.length;
+      list[next].focus(); list[next].click();
+    });
+    $('panel').addEventListener('keydown', e => { if (e.key !== 'Tab') return; const f = [...$('panel').querySelectorAll('button,input,a[href]')].filter(b => !b.disabled && b.offsetParent); if (!f.length) return; const i = f.indexOf(document.activeElement); if (e.shiftKey && i <= 0) { f[f.length - 1].focus(); e.preventDefault(); } else if (!e.shiftKey && i === f.length - 1) { f[0].focus(); e.preventDefault(); } }); $('dlg').addEventListener('click', () => this.g.story.tap()); $('card').addEventListener('click', () => this.g.story.hideCard()); $('vs').addEventListener('click', () => this.g.story.shutter()); $('vx').addEventListener('click', () => this.g.photo()); $('prompt').addEventListener('click', () => { const p = this.g.prompt(); if (p) p[3] === 'unstick' ? this.g.unstick() : p[0] === 'F' ? this.g.toggleCar() : this.g.interact(); }); $('panel').addEventListener('click', e => { if (e.target.id === 'panel') this.close(); }); $('x').addEventListener('click', () => this.close()); for (const b of document.querySelectorAll('[data-tab]')) b.addEventListener('click', () => this.show(b.dataset.tab)); const c = $('big'); mapGestures(this,c); c.addEventListener('wheel', e => { e.preventDefault(); this.zoom(Math.exp(-e.deltaY * .0014), e); }, { passive: false }); $('zin').addEventListener('click', () => this.zoom(1.4)); $('zout').addEventListener('click', () => this.zoom(1 / 1.4)); $('go').addEventListener('click', () => { const p = this.pk; if (!p) return; this.g.map.setPin(p); this.g.au.ok(); this.drawBig(); $('pick').hidden = true; }); $('fly').addEventListener('click', () => { const p = this.pk; if (p) { $('pick').hidden = true; const event=p[0]==='festival'&&events[this.g.sky.season].find(e=>e[0]===p[1]);
       if(event && this.g.mode==='foot' && !this.g.car && !this.g.noTravel()) {
         this.close();
         this.fade(()=>this.g.fest.arrive(event));
@@ -34,8 +45,22 @@ export class UI {
     }
     const [tx,tz] = this.g.map.destination(this.pk);
     $('pname').textContent = this.pk[1]; const f = this.g.focus(); $('pdist').textContent = '직선거리 ' + (Math.hypot(tx - f.x, tz - f.z) / 1000).toFixed(2) + 'km'; $('pick').hidden = false; const no = this.g.noTravel(); $('fly').disabled = !!no; $('fly').title = no; }
-  show(tab, a) { const g = this.g; if (g.mode === 'title' && tab !== 'save') return; if (!this.open) this.back = document.activeElement; $('note').hidden = true; this.open = tab; $('panel').hidden = false; document.exitPointerLock && document.exitPointerLock(); g.keys = {}; g.resetTouch?.(); g.touch.x = g.touch.z = g.touch.jump = 0; if (g.mode !== 'train') g.au.hush(); for (const b of document.querySelectorAll('[data-tab]')) { b.setAttribute('aria-selected', b.dataset.tab === tab); if (b.dataset.tab === tab) requestAnimationFrame(() => b.scrollIntoView({ inline: 'center', block: 'nearest' })); } $('tabs').hidden = g.mode === 'title' || tab === 'shop' || tab === 'bus' || tab === 'lift'; $('mapw').hidden = tab !== 'map'; $('body').hidden = tab === 'map'; const B = $('body'); B.textContent = ''; g.au.click(); if (tab === 'map') { $('pick').hidden = true; const f = g.focus(); this.mv.x = f.x; this.mv.z = f.z; this.mv.k = innerWidth < 700 ? .34 : .5; requestAnimationFrame(() => this.drawBig()); } else if (tab === 'menu') this.menu(B); else if (tab === 'story') this.g.story.ui(B); else if (tab === 'biz') this.g.story.uiBiz(B); else if (tab === 'rec') this.g.story.uiRec(B); else if (tab === 'time') this.time(B); else if (tab === 'set') this.settings(B); else if (tab === 'save') this.saves(B); else if (tab === 'bus') this.bus(B, a); else if (tab === 'lift') { this.h(B, a.name, '어느 층으로 갈까요?'); for (const [n, p] of a.to) this.row(B, n, n === '지상' ? '번영로 앞' : n === '전망대' ? '지상 33m' : '태백문화예술회관 방면', '타기', () => this.g.ride(p, n)); } requestAnimationFrame(() => { if (this.open !== tab || $('panel').contains(document.activeElement) && document.activeElement !== document.body) return; const f = $('tabs').hidden ? $('body').querySelector('button:not(:disabled)') || $('x') : document.querySelector(`[data-tab="${tab}"]`); f && f.focus({ preventScroll: true, focusVisible: false }); }); }
-  close(quiet) { if (!this.open) return; if (this.g.mode !== 'title') this.g.relock && this.g.relock(); this.open = null; $('panel').hidden = true; this.g.au.click(); if (!quiet) this.g.save(); $('c').focus && $('c').focus(); }
+  show(tab, a) { const g = this.g; if (g.mode === 'title' && tab !== 'save') return; if (!this.open) this.back = document.activeElement; $('note').hidden = true; this.open = tab; $('panel').hidden = false; if(document.pointerLockElement) { g.menuUnlock=true; document.exitPointerLock(); } g.keys = {}; g.resetTouch?.(); g.touch.x = g.touch.z = g.touch.jump = 0; if (g.mode !== 'train') g.au.hush(); for (const b of document.querySelectorAll('[data-tab]')) { b.setAttribute('aria-selected', b.dataset.tab === tab); b.tabIndex=b.dataset.tab===tab?0:-1; } $('tabs').hidden = g.mode === 'title' || tab === 'shop' || tab === 'bus' || tab === 'lift'; $('mapw').hidden = tab !== 'map'; $('body').hidden = tab === 'map'; const B = $('body'); B.textContent = ''; B.scrollTop=0; g.au.click(); if (tab === 'map') { $('pick').hidden = true; const f = g.focus(); this.mv.x = f.x; this.mv.z = f.z; this.mv.k = innerWidth < 700 ? .34 : .5; requestAnimationFrame(() => this.drawBig()); } else if (tab === 'menu') this.menu(B); else if (tab === 'story') this.g.story.ui(B); else if (tab === 'biz') this.g.story.uiBiz(B); else if (tab === 'rec') this.g.story.uiRec(B); else if (tab === 'time') this.time(B); else if (tab === 'set') this.settings(B); else if (tab === 'save') this.saves(B); else if (tab === 'bus') this.bus(B, a); else if (tab === 'lift') { this.h(B, a.name, '어느 층으로 갈까요?'); for (const [n, p] of a.to) this.row(B, n, n === '지상' ? '번영로 앞' : n === '전망대' ? '지상 33m' : '태백문화예술회관 방면', '타기', () => this.g.ride(p, n)); } requestAnimationFrame(() => { if (this.open !== tab || $('panel').contains(document.activeElement) && document.activeElement !== document.body) return; const f = $('tabs').hidden ? $('body').querySelector('button:not(:disabled)') || $('x') : document.querySelector(`[data-tab="${tab}"]`); f && f.focus({ preventScroll: true, focusVisible: false }); }); }
+  close(quiet) {
+    if(!this.open) return;
+    const g=this.g;
+    this.open=null;
+    $('panel').hidden=true;
+    g.keys={};
+    g.resetTouch?.();
+    const previous=this.back;
+    this.back=null;
+    const target=previous?.isConnected && previous!==document.body && previous.offsetParent!==null ? previous : $('c');
+    target.focus({preventScroll:true});
+    if(g.mode!=='title' && !g.menuUnlock) g.relock?.();
+    g.au.click();
+    if(!quiet) g.save();
+  }
   h(B, t, s) { B.append(el('h2', '', t)); if (s) B.append(el('p', 'sub', s)); }
   row(B, t, s, b, fn, dis) { const r = el('div', 'row'), l = el('div'); l.append(el('b', '', t)); if (s) l.append(el('span', '', s)); const k = el('button', 'btn', b); k.disabled = !!dis; k.addEventListener('click', fn); r.append(l, k); B.append(r); return k; }
   menu(B) { const g = this.g; this.h(B, '할 일', `가진 돈 ${won(g.money)}원`); if(document.body.dataset.touch) this.row(B,'캐릭터와 그래픽','남녀 선택 및 모바일 화질','설정',()=>this.show('set'));
@@ -148,7 +173,24 @@ export class UI {
         $('needle').style.transform='rotate('+deg+'deg)';
       }
     }
-    S('street', g.street || ''); S('area', (g.area || '') + ' · 해발 ' + Math.round(f.y + W.Y0) + 'm'); S('money', won(g.money) + '원'); S('clock', this.clock(g.sky.hour)); const base = { spring: 11, summer: 23, autumn: 9, winter: -6 }[g.sky.season], temp = Math.round(base + Math.sin((g.sky.hour - 9) / 24 * 6.283) * 5 - (f.y - 60) / 160 - g.sky.w.rain * 3); S('wx', `${WEATHER[g.sky.weather]} ${temp}°`); $('hp').style.width = g.hp + '%'; $('st').style.width = (c ? c.fuel : g.pl.stam) * 100 + '%'; S('stl', c ? '연료' : '기력'); const w = Math.ceil(g.heat - .01); if (this.hw !== w) { this.hw = w; const h = $('heat'); h.hidden = w <= 0; h.textContent = ''; for (let i = 0; i < 5; i++) h.append(el('i', i < w ? 'on' : '')); h.setAttribute('aria-label', '수배 ' + w + '단계'); } $('spd').hidden = !c; if (c) { S('kmh', String(Math.round(Math.abs(c.fw) * 3.6))); S('gear', c.fw < -.5 ? '후진' : c.stopTimer>0 && Math.abs(c.fw)<.5 ? '정차' : c.type === 'bus' ? '버스' : ''); $('ring').style.setProperty('--v', clamp(Math.abs(c.fw) / 48).toFixed(3)); $('ring').style.setProperty('--d', (1 - clamp(c.hp / 100)).toFixed(2)); }
+    S('street', g.street || ''); S('area', (g.area || '') + ' · 해발 ' + Math.round(f.y + W.Y0) + 'm'); S('money', won(g.money) + '원'); S('clock', this.clock(g.sky.hour)); const base = { spring: 11, summer: 23, autumn: 9, winter: -6 }[g.sky.season], temp = Math.round(base + Math.sin((g.sky.hour - 9) / 24 * 6.283) * 5 - (f.y - 60) / 160 - g.sky.w.rain * 3); S('wx', `${WEATHER[g.sky.weather]} ${temp}°`); $('hp').style.width = g.hp + '%'; $('st').style.width = (c ? c.fuel : g.pl.stam) * 100 + '%'; S('stl', c ? '연료' : '기력'); const w = Math.ceil(g.heat - .01); if (this.hw !== w) { this.hw = w; const h = $('heat'); h.hidden = w <= 0; h.textContent = ''; for (let i = 0; i < 5; i++) h.append(el('i', i < w ? 'on' : '')); h.setAttribute('aria-label', '수배 ' + w + '단계'); }
+    const dash=$('spd');
+    dash.hidden=!c;
+    if(c) {
+      const speed=Math.abs(c.fw||0)*3.6;
+      const fuel=Math.round(100*clamp(c.fuel??1)), health=Math.round(clamp(c.hp??100,0,100));
+      S('kmh',String(Math.round(speed)));
+      S('gear',speed<1?'정차':c.fw<0?'R':'D');
+      S('tank',fuel+'%');
+      S('condition',health+'%');
+      $('tank').classList.toggle('alert',fuel<=15);
+      $('condition').classList.toggle('alert',health<=25);
+      const value=Math.round(clamp(speed/180)*100);
+      if(this.gauge!==value){
+        this.gauge=value;
+        dash.style.setProperty('--speed',value+'%');
+      }
+    }
     const J = g.job, sT = g.story.timer, sR = g.story.raceHud; $('job').hidden = !(sT || sR) && (!J || (J.time === undefined && J.t !== 'race')); if (sR) S('job', `${sR.pos}위 · ${sR.T.toFixed(1)}초`); else if (sT) S('job', `남은 시간 ${Math.floor(Math.max(0, sT.t) / 60)}:${String(Math.floor(Math.max(0, sT.t) % 60)).padStart(2, '0')}`); else if (J) S('job', J.t === 'race' ? `${J.T.toFixed(1)}초 · ${J.i} / ${J.cp.length}` : J.time !== undefined ? `남은 시간 ${Math.max(0, J.time).toFixed(0)}초` : ''); this.pt = (this.pt || 0) - dt; if (this.pt < 0) { this.pt = .12; const p = this.open || this.fading || g.story.dlg || g.cine ? null : g.prompt(); const e = $('prompt'), k = p ? p[0] + p[1] : ''; if (this.pk2 !== k) { this.pk2 = k; e.hidden = !p; if (p) { e.textContent = ''; e.append(el('kbd', '', document.body.dataset.touch ? (p[0] === 'F' ? '차' : '행동') : p[0]), el('span', '', p[1])); } } } // speech over heads
     const sp = $('bubbles'); let n = 0; for (const p of g.crowd.p) { if (!(p.sayT > 0) || !p.say) continue; const v = g.tmp.set(p.x, p.y + 2, p.z).project(g.cam); if (v.z > 1 || Math.abs(v.x) > 1) continue; let b = sp.children[n]; if (!b) sp.append(b = el('div')); b.textContent = p.say; b.style.transform = `translate(-50%,-100%) translate(${(v.x * .5 + .5) * innerWidth}px,${(-v.y * .5 + .5) * innerHeight}px)`; b.hidden = false; if (++n > 4) break; } for (let i = n; i < sp.children.length; i++) sp.children[i].hidden = true; }
 }

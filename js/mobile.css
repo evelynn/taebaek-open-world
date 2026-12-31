@@ -171,3 +171,73 @@ body[data-touch] #hud {
 @media(max-height:470px) {
   [data-touch] #hud #maneuver:not([hidden]) {margin:2px 0;font-size:11px}
 }
+
+/* Menu navigation remains visible even when the contents scroll. */
+#panel .bar2{display:block;flex:none;border:none;background:#112632;color:#fff6df}
+.menu-top,.menu-top button{display:flex;align-items:center;justify-content:space-between}
+.menu-top{padding:6px 14px 6px 22px;gap:12px}
+.menu-top strong{letter-spacing:.05em;font-size:18px}
+.menu-top strong span{font-size:13px;font-weight:500;color:#c0cec9;letter-spacing:0;margin-left:9px}
+#panel #x{padding:0 15px;gap:10px;min-height:44px;color:#fff3d9;background:#ffffff16;border:1px solid #ffffff36;border-radius:6px}
+#panel #x span{font:24px/1 sans-serif}
+#panel #tabs{display:grid;grid-template-columns:repeat(8,1fr);padding:0 10px;overflow:visible}
+#panel #tabs button{min-height:46px;font-size:15px;color:#cfdbdb;padding:0 2px;white-space:nowrap}
+#panel #tabs button:hover,#panel #x:hover{background:#ffffff22}
+#panel #tabs [aria-selected=true]{box-shadow:inset 0 -3px #ffda90;color:#ffda90;background:#ffffff0e}
+#panel .bar2 button:focus-visible{outline:2px solid #ffda90;outline-offset:-3px}
+@media(max-width:740px){
+  #panel #tabs{grid-template-columns:repeat(4,minmax(0,1fr));padding:0 4px}
+  #panel #tabs button{min-height:44px;font-size:clamp(12px,3.45vw,14px)}
+}
+@media(max-height:490px) and (min-width:560px){
+  #panel .menu-top{display:contents}
+  #panel .menu-top strong{display:none}
+  #panel .bar2{display:flex;align-items:center;padding:4px}
+  #panel #tabs{grid-template-columns:repeat(8,1fr);padding:0}
+  #panel #tabs button{font-size:clamp(11px,1.65vw,14px)}
+  #panel #x{order:1;padding:0 10px;font-size:13px;gap:6px}
+}
+/* A common dashboard in every camera mode, separate from touch controls. */
+#hud #spd{
+  position:absolute;right:calc(26px + var(--safe-r));bottom:calc(26px + var(--safe-b));top:auto;
+  width:206px;height:auto;transform:none;padding:13px 16px 12px;text-shadow:none;
+  color:#fffcf4;background:linear-gradient(126deg,#0a1c27f5,#132731da);
+  border:1px solid #e7f3ff45;border-radius:14px;box-shadow:0 5px 20px #0003;
+  font-variant-numeric:tabular-nums;pointer-events:none
+}
+#hud #spd #ring{
+  display:flex;align-items:baseline;justify-content:space-between;gap:7px;
+  background:linear-gradient(90deg,#ffda92 var(--speed,0%),#ffffff36 0) left bottom/100% 4px no-repeat;
+  width:100%;height:auto;border-radius:0;padding:0 0 10px
+}
+#hud #gear{color:#ffdf9e;font-size:16px;line-height:1.5;min-height:0}
+#hud #kmh{font:700 48px/1 system-ui,sans-serif;letter-spacing:-.045em;margin-left:auto}
+#hud #spd small{font-size:13px;color:#cfdbdc}
+#spd .gauges{display:flex;justify-content:space-between;font-size:13px;color:#b7c6c9;margin-top:8px}
+#spd .gauges b{color:white}#spd .gauges .alert{color:#ff967b}
+[data-touch] #hud #spd{right:var(--right);top:calc(var(--top) + 123px);bottom:auto;transform:none;width:152px;padding:9px 10px;border-radius:10px}
+[data-touch] #hud #spd #ring{gap:3px;padding-bottom:8px}
+[data-touch] #hud #spd #kmh{font-size:31px}
+[data-touch] #hud #spd #gear{font-size:13px}
+[data-touch] #hud #spd small,[data-touch] #spd .gauges{font-size:11px}
+[data-touch] #hud:has(#spd:not([hidden])) #toasts{top:calc(var(--top) + 218px)}
+@media(max-height:560px){
+  [data-touch] #hud #spd{top:calc(var(--top) + 51px);right:calc(var(--right) + 108px)}
+  [data-touch] #hud:has(#spd:not([hidden])) #toasts{top:calc(var(--top) + 142px)}
+}
+body[data-touch] #hud #spd{left:auto}
+@media(max-height:560px) {
+  [data-touch] #hud .nav{top:calc(var(--top) + 64px)}
+  [data-touch] #hud .where{top:calc(var(--top) + 68px)}
+  [data-touch] #hud .goal{max-width:calc(100vw - 294px)}
+  [data-touch] #hud:has(#spd:not([hidden])) .where{max-width:calc(100vw - 416px)}
+}
+@media(max-height:560px) and (max-width:660px) {
+  [data-touch] #hud:has(#spd:not([hidden])) .where{display:none}
+  [data-touch] #hud .goal{max-width:55vw}
+  [data-touch] #hud #spd{top:calc(var(--top) + 67px)}
+}
+@media(max-width:440px) and (min-height:561px) {
+  [data-touch] #hud .nav{top:calc(var(--top) + 112px)}
+  [data-touch] #hud .where{top:calc(var(--top) + var(--mini) + 160px)}
+}

@@ -71,14 +71,36 @@ function primeStreet(r,rt,scene,cam) {
   }
 }
 /** the shaders of what the camera has in front of it, side by side, without blocking the page while the driver works */
-export async function first(r, rt, scene, cam) { const fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)), L = []; if (!par(r)) return primeStreet(r,rt,scene,cam); // without the extension waiting gains nothing: the first frame does it
-  L.push(...warmAccessories(r));
+export async function first(r, rt, scene, cam, lean=false, pause) { const fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)), L = []; const parallel=par(r);
+  if (parallel && !lean) L.push(...warmAccessories(r));
   each(scene, o => {
     // Warm the street materials even when the title camera faces the hills.
-    if (o.material.isMeshStandardMaterial || /^(facade|rsign2|trimc|sign)$/.test(o.material.customProgramCacheKey())) {
+    if (parallel && !lean && (o.material.isMeshStandardMaterial || /^(facade|rsign2|trimc|sign)$/.test(o.material.customProgramCacheKey()))) {
       L.push(o); return true;
     }
-    for (let p = o; p; p = p.parent) if (!p.visible) return false; if (!o.layers.test(cam.layers) || o.frustumCulled && !fr.intersectsObject(o)) return false; L.push(o); return true; }); const M = new Set(); for (const o of L) for (const m of build(r, rt, scene, cam, o)) M.add(m);
-  const t0 = performance.now(); while (M.size && performance.now() - t0 < 20000) { for (const m of M) { const p = r.properties.get(m).currentProgram; if (!p || p.isReady()) M.delete(m); } if (M.size) await new Promise(q => setTimeout(q, 16)); } primeStreet(r,rt,scene,cam); }
+    for (let p = o; p; p = p.parent) if (!p.visible) return false; if (!o.layers.test(cam.layers) || o.frustumCulled && !fr.intersectsObject(o)) return false; L.push(o); return true; }); const M = new Set(); let slice=performance.now();
+  // Compile in small groups so the light traversal is amortized and
+  // synchronous drivers get task boundaries between program links.
+  const group=new THREE.Group(), old=r.getRenderTarget();
+  for(let i=0;i<L.length;i+=8) {
+    group.children=L.slice(i,i+8);
+    const saved=group.children.map(o=>o.children);
+    for(const o of group.children) o.children=[];
+    try {
+      r.setRenderTarget(rt);
+      for(const m of r.compile(group,cam,scene)) {
+        if(parallel) M.add(m);
+        else r.properties.get(m).currentProgram?.getUniforms();
+      }
+    } finally {
+      group.children.forEach((o,j)=>o.children=saved[j]);
+      r.setRenderTarget(old);
+    }
+    if(pause && performance.now()-slice>12) {
+      await pause(Math.min(1,(i+8)/L.length));
+      slice=performance.now();
+    }
+  }
+  const t0 = performance.now(); while (M.size && performance.now() - t0 < 20000) { for (const m of M) { const p = r.properties.get(m).currentProgram; if (!p || p.isReady()) M.delete(m); } if (M.size) await new Promise(q => setTimeout(q, 16)); } if(!lean) primeStreet(r,rt,scene,cam); }
 /** all the others, one every few frames */
 export function rest(r, rt, scene, cam, stop) { const L = []; each(scene, o => { if (r.properties.get(o.material).currentProgram) return false; L.push(o); return true; }); let i = 0; const step = () => { if (stop()) return; if (!document.hidden) while (i < L.length) { const o = L[i++]; if (r.properties.get(o.material).currentProgram || !o.parent) continue; build(r, rt(), scene, cam, o); break; } if (i < L.length) setTimeout(step, 34); else performance.mark('shaders done'); }; step(); return L.length; }

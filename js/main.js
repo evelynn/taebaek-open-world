@@ -1,3 +1,4 @@
+import { portraits } from './traveller.js';
 import { diagnostics } from './diagnostics.js';
 // main.js — boot order, input wiring, the frame loop
 import { THREE, G, V3, SHADE, makeNoise, clamp, lerp, canvasTex } from './core.js';
@@ -42,7 +43,8 @@ function checkpoint() {
   self.bootProgress();
 }
 const V2 = new THREE.Vector2(), $ = i => document.getElementById(i), T0 = performance.now();
-const bar = (v, t) => { if (self.bootFailed) return; self.bootProgress(); $('bar').style.width = v * 100 + '%'; $('percent').value = Math.round(v * 100) + '%'; if (t) $('lt').textContent = t; };
+let progress=0;
+const bar = (v, t) => { if (self.bootFailed) return; self.bootProgress(); progress=v=Math.max(progress,v); $('bar').parentNode.setAttribute('aria-valuenow',Math.round(100*v)); $('bar').style.width = v * 100 + '%'; $('percent').value = Math.round(v * 100) + '%'; if (t) $('lt').textContent = t; };
 // A task boundary lets the browser paint and handle touch without waiting
 // for a full animation interval on every batch.
 const yieldBuild = async () => {
@@ -52,9 +54,22 @@ const yieldBuild = async () => {
 };
 const breathe = async () => { await new Promise(r => setTimeout(r, 16)); checkpoint(); };
 const T_ = (n, f) => { const a = performance.now(), r = f(); performance.measure(n, { start: a, end: performance.now() }); return r; };
+// Keep deterministic construction order, yielding only when a slice has used its budget.
+async function buildInSlices(name, steps) {
+  let start=performance.now();
+  for(const _ of steps) {
+    if(performance.now()-start<12) continue;
+    performance.measure(name,{start,end:performance.now()});
+    await yieldBuild();
+    start=performance.now();
+  }
+  performance.measure(name,{start,end:performance.now()});
+}
 async function boot() {
   let qk = '', auto = 0; try { qk = localStorage.getItem('taebaek-q') || ''; } catch { } if (self.safeStart) qk = 'mobile'; if (!Object.prototype.hasOwnProperty.call(PRESETS,qk)) qk = isTouch() ? 'mobile' : (auto = 1, 'mid'); if (self.__TEST) qk = self.__Q || 'high'; let q = { ...PRESETS[qk] };
   checkpoint();
+  portraits();
+  await breathe();
   const canvas = $('c');
   let game;
   watchContext(canvas, () => game);
@@ -62,22 +77,41 @@ async function boot() {
   if (!r.capabilities.isWebGL2) throw new Error('webgl2');
   W.lowq = !!q.pixels;
   bar(.02, '지도를 펼치는 중'); const fonts = Promise.race([Promise.all(['64px "Black Han Sans"', '64px "Do Hyeon"', '64px "Jua"', '900 64px "Noto Sans KR"', '700 64px "Noto Sans KR"'].map(f => document.fonts.load(f, '태백역황지연못').catch(() => { }))), new Promise(r => setTimeout(r, 4500))]);
-  const physP = initPhys().catch(e => console.warn('physics engine', e)); const photoP = q.det > 600 ? loadPhotos() : Promise.resolve({}); await Promise.all([loadWorld(v => bar(.02 + v * .4, v>=.4 ? '도로와 지형을 맞추는 중' : '지도를 펼치는 중'), q.pixels ? yieldBuild : null), loadPeople()]); const photos = await photoP; bar(.44, '산줄기를 세우는 중'); await breathe(); G.uNoise.value = T_('makeNoise', () => makeNoise(512));
+  const physP = initPhys().catch(e => console.warn('physics engine', e)); const photoP = q.det > 600 ? loadPhotos() : Promise.resolve({}); await Promise.all([loadWorld(v => bar(.02 + v * .18, v>=.4 ? '도로와 지형을 맞추는 중' : '지도를 펼치는 중'), yieldBuild), loadPeople()]); const photos = await photoP; bar(.21, '산줄기를 세우는 중'); await breathe(); G.uNoise.value = T_('makeNoise', () => makeNoise(512));
   const sky = T_('newSkyscener', () => new Sky(scene, r, q)); sunMap(sky.sun, q.sh, r); sky.shR = q.shR; sky.pen = q.pen; let sv; try { sv = JSON.parse(localStorage.getItem('taebaek-v1')); } catch { } if (!Game.valid(sv)) sv = null; sky.setSeason(sv?.se || 'autumn'); sky.setWeather('clear');
-  T_('bakeDetailrqde', () => bakeDetail(r, q.det, photos)); const ter = T_('newTerrainscen', () => new Terrain(scene, r, q)); bar(.54, '집을 짓는 중'); await fonts; await breathe(); const B = T_('newBuildingssc', () => new Buildings(scene, q, !!q.pixels));
-  if(q.pixels) await B.populate(v=>{ bar(.54+v*.09,'집을 짓는 중'); return yieldBuild(); });
-  bar(.64, '철길을 놓는 중'); await breathe(); const sp = W.poi.find(p => p[0] === 'station'); W.stationAt = (x, z, r = 108) => Math.hypot(x - sp[2], z - sp[3]) < r; const rail = new Rail(scene); const lmk = T_('newLandmarkssc', () => (W.lowq = q.trees < .5, W.pondQuality=q.mir, new Landmarks(scene, B, rail))); T_('Bfinish', () => B.finish()); G.uFx.value = q.ao || q.bloom ? 1 : 0; bar(.74, '길을 닦는 중'); await breathe(); const roads = T_('newRoadsscene', () => new Roads(scene)), ovp = T_('newOverpass', () => new Overpass(scene));
-  if(q.pixels) await yieldBuild();
-  const _sk = T_('bakeSkyrqsky', () => bakeSky(r, q.sky)), rivers = T_('newRiversscene', () => new Rivers(scene));
-  if(q.pixels) await yieldBuild();
-  const clutter = T_('newClutterscen', () => new Clutter(scene)), _cl = W.clutter = clutter, edges = W.edges = T_('newEdges', () => new Edges(scene));
-  if(q.pixels) await yieldBuild();
-  const trim = T_('newTrimscene', () => new Trim(scene)), sch = W.schools = T_('newSchools', () => new Schools(scene)), kor = T_('newKorea', () => new Korea(scene, roads)), _nm = ovp.names?.forEach(([n, x, y, z, a]) => lmk.board(canvasTex(256, 128, (c, w, h) => { c.fillStyle = '#4a3a22'; c.fillRect(0, 0, w, h); c.strokeStyle = '#a98c55'; c.lineWidth = 6; c.strokeRect(6, 6, w - 12, h - 12); c.fillStyle = '#d9bd80'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '900 62px "Noto Serif KR","Noto Sans KR",serif'; c.fillText(n, w / 2, h / 2 + 4); }), x, y, z, .56, .28, a)), town = T_('newTownLightss', () => new TownLights(scene, [...roads.lamps, ...lmk.arcL, ...W.lotL || []])); lmk.rocks(rivers.rocks, rivers.rocksS); rivers.rocks.finish(); rivers.rocksS.finish(); bar(.84, '나무를 심는 중'); await breathe(); const trees = T_('newTreesscener', () => new Trees(scene, r, q)); bar(.93, '사람들을 부르는 중'); await breathe();
-  const fleet = new Fleet(scene), traffic = new Traffic(roads, q.cars), train = new Train(scene, rail); train.setStops(lmk.stops); train.track = lmk.plat > 0 ? 2.1 : -2.1; train.track *= 1; train.d = lmk.stops[0] - 420; const crowd = new Crowd(scene, q.peds), pl = new Player(scene,sv?.avatar), map = new MapUI(), au = new Audio_();
+  T_('bakeDetailrqde', () => bakeDetail(r, q.det, photos)); await yieldBuild(); const ter = T_('newTerrainscen', () => new Terrain(scene, r, q)); bar(.27, '집을 짓는 중'); await fonts; await breathe(); const B = T_('newBuildingssc', () => new Buildings(scene, q, true));
+  await B.populate(v=>{ bar(.27+v*.09,'집을 짓는 중'); return yieldBuild(); });
+  bar(.37, '철길을 놓는 중'); await breathe(); const sp = W.poi.find(p => p[0] === 'station'); W.stationAt = (x, z, r = 108) => Math.hypot(x - sp[2], z - sp[3]) < r; const rail = new Rail(scene); const lmk = T_('newLandmarkssc', () => (W.lowq = q.trees < .5, W.pondQuality=q.mir, new Landmarks(scene, B, rail))); bar(.38,'태백의 명소를 세우는 중');
+  await buildInSlices('landmarks',lmk.build());
+  bar(.44,'건물 외벽과 간판을 붙이는 중');
+  await buildInSlices('facades',B.finish());
+   G.uFx.value = q.ao || q.bloom ? 1 : 0; bar(.49, '길을 닦는 중'); await breathe(); const roads = new Roads(scene);
+  await buildInSlices('roads',roads.build());
+  const ovp = T_('newOverpass', () => new Overpass(scene));
+  await yieldBuild();
+  const _sk = T_('bakeSkyrqsky', () => bakeSky(r, q.sky));
+  await yieldBuild();
+  const rivers = T_('newRiversscene', () => new Rivers(scene));
+  await yieldBuild();
+  bar(.53,'거리와 정원을 꾸미는 중');
+  const clutter = W.clutter = new Clutter();
+  await buildInSlices('clutter',clutter.build(scene));
+  const edges = W.edges = T_('newEdges', () => new Edges(scene));
+  await yieldBuild();
+  const trim = T_('newTrimscene', () => new Trim(scene));
+  await yieldBuild();
+  const sch = W.schools = T_('newSchools', () => new Schools(scene));
+  await yieldBuild();
+  const kor = T_('newKorea', () => new Korea(scene, roads)), _nm = ovp.names?.forEach(([n, x, y, z, a]) => lmk.board(canvasTex(256, 128, (c, w, h) => { c.fillStyle = '#4a3a22'; c.fillRect(0, 0, w, h); c.strokeStyle = '#a98c55'; c.lineWidth = 6; c.strokeRect(6, 6, w - 12, h - 12); c.fillStyle = '#d9bd80'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '900 62px "Noto Serif KR","Noto Sans KR",serif'; c.fillText(n, w / 2, h / 2 + 4); }), x, y, z, .56, .28, a));
+  await yieldBuild();
+  const town = T_('newTownLightss', () => new TownLights(scene, [...roads.lamps, ...lmk.arcL, ...W.lotL || []])); lmk.rocks(rivers.rocks, rivers.rocksS); rivers.rocks.finish(); rivers.rocksS.finish(); bar(.62, '나무를 심는 중'); await breathe(); const trees = T_('newTreesscener', () => new Trees(scene, r, q)); bar(.67, '사람들을 부르는 중'); await breathe();
+  const fleet = new Fleet(scene);
+  await yieldBuild();
+  const traffic = new Traffic(roads, q.cars), train = new Train(scene, rail); train.setStops(lmk.stops); train.track = lmk.plat > 0 ? 2.1 : -2.1; train.track *= 1; train.d = lmk.stops[0] - 420; const crowd = new Crowd(scene, q.peds), pl = new Player(scene,sv?.avatar), map = new MapUI(), au = new Audio_();
   const g = new Game({ saved: sv, town, kor, scene, cam: R.cam, R, sky, traffic, fleet, train, rail, crowd, pl, map, au, lmk, roads, q, qk }); g.sedan = v => { const i = traffic.cars.indexOf(v); const k = makeVehicle('sedan', v.x, v.z, v.yaw, { skin: 2 }); Object.assign(k, { R: v.R, dir: v.dir, d: v.d, lane: v.lane, want: v.want, sp: v.sp, next: null }); traffic.cars[i] = k; return k; }; g.setQ = (k, px) => { g.qk = k; try { localStorage.setItem('taebaek-q', k); } catch { } q = g.q = { ...PRESETS[k] }; if (px) q.px = px; R.setQuality(q); sky.setBudget(q); W.lowq=!!q.pixels; g.gi?.quality(q); lmk.pondQuality(q.mir); g.mir && g.mir.set(q); sunMap(sky.sun, q.sh, r); sky.shR = q.shR; sky.pen = q.pen; traffic.n = q.cars; crowd.n = q.peds; }; g.stats = diagnostics(r, T0); const ui = new UI(g); const fest = T_('newFestival', () => new Festival(scene, g)); g.fest = fest; touchControls(g);
   W.inView = (x, z) => { const c = R.cam, e = c.matrixWorld.elements, dx = x - c.position.x, dz = z - c.position.z, l = Math.hypot(dx, dz) || 1, fl = Math.hypot(e[8], e[10]) || 1; return (dx * -e[8] + dz * -e[10]) / l / fl > .52; };
   let locked = false, everLocked = false, told = false; const fine = matchMedia('(pointer:fine)').matches, drag1 = () => { if (told || everLocked || !fine) return; told = true; setTimeout(() => ui.say('화면을 누른 채 끌면 시점이 돌아갑니다'), 1200); }; const lock = () => { if (!fine || !canvas.requestPointerLock) return drag1(); try { const p = canvas.requestPointerLock(); p && p.catch && p.catch(drag1); } catch { drag1(); } };
-  document.addEventListener('pointerlockerror', drag1); document.addEventListener('pointerlockchange', () => { const on = document.pointerLockElement === canvas; if (on) everLocked = true; else if (locked && !ui.open && g.mode !== 'title' && !document.hidden && !g.story.opts) g.free ? g.photo() : ui.show('story'); locked = on; }); g.relock = () => { if (everLocked) lock(); };
+  document.addEventListener('pointerlockerror', drag1); document.addEventListener('pointerlockchange', () => { const on = document.pointerLockElement === canvas; if (on) everLocked = true; else if (g.menuUnlock) g.menuUnlock=false; else if (locked && !ui.open && g.mode !== 'title' && !document.hidden && !g.story.opts) g.free ? g.photo() : ui.show('menu'); locked = on; }); g.relock = () => { if (everLocked) lock(); };
   game = g; document.addEventListener('visibilitychange', () => { if (au.c) document.hidden ? au.c.suspend() : au.c.resume(); });
   W.parkedNear = (x, z, r) => traffic.near(x, z, r); W.walkLeft = (s, i, t) => roads.walkLeft(s, i, t); W.carsNear = (x, z, r) => traffic.near(x, z, r).concat(traffic.cars.filter(c => Math.hypot(c.x - x, c.z - z) < r));
   await physP; checkpoint(); const dressed = dressAll(), rooms = async all => { await Promise.race([dressed, new Promise(r => setTimeout(r, 8000))]); if (self.bootFailed || !W.rooms) return; await Promise.race([Figure.ready(FOLK).catch(e => console.warn('figures', e)), new Promise(r => setTimeout(r, 8000))]); if (self.bootFailed) return; try { W.rooms.bake(r, Figure, all); } catch (e) { console.warn('rooms', e); } }; if (self.__TEST) await rooms(true); /* in play the clothes go on loading and the shop interiors are baked once the title is up */ g.PH = PH; g.dropCar = dropCar;
@@ -124,6 +158,11 @@ async function boot() {
     },q.pixels?140:0);
   });
   addEventListener('keydown', e => {
+    if (ui.open && e.code==='Escape') {
+      e.preventDefault();
+      if (!e.repeat) ui.close();
+      return;
+    }
     if (e.code === 'F3' && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
       if (!e.repeat) g.stats.show(!g.stats.active);
@@ -155,31 +194,41 @@ async function boot() {
   festivalList();
   for (const b of document.querySelectorAll('[data-season]')) { b.setAttribute('aria-pressed', b.dataset.season === sky.season); b.addEventListener('click', () => { for (const c of document.querySelectorAll('[data-season]')) c.setAttribute('aria-pressed', c === b); sky.setSeason(b.dataset.season); opening.season(); festivalList(); }); }
   checkpoint();
-  const H = self.claude && self.claude.hot; if (H && H.snapshot) H.snapshot(() => ({ play: g.mode !== 'title', x: g.pl.x, z: g.pl.z, h: sky.hour }));  W.onKnock = (o, s) => g.au.hit(clamp(s * .35, 1.5, 6)); W.lightOf = (s, i, t) => roads.light(s, i, t); g.world = world; g.air = air; g.frame = frame; g.hAt = heightAt; g.roadD = roadD; self.GG = G; g.drv = drive; g.W = W; self.GAME = g; sky.force = q.pixels ? 1 : 2; document.body.dataset.mode = 'title'; $('load').hidden = true; $('title').hidden = false; console.info('ready in', Math.round(performance.now() - T0), 'ms;', trees.count, 'trees,', W.b.length, 'buildings');
+  const H = self.claude && self.claude.hot; if (H && H.snapshot) H.snapshot(() => ({ play: g.mode !== 'title', x: g.pl.x, z: g.pl.z, h: sky.hour }));  W.onKnock = (o, s) => g.au.hit(clamp(s * .35, 1.5, 6)); W.lightOf = (s, i, t) => roads.light(s, i, t); g.world = world; g.air = air; g.frame = frame; g.hAt = heightAt; g.roadD = roadD; self.GG = G; g.drv = drive; g.W = W; self.GAME = g; sky.force = q.pixels ? 1 : 2;  console.info('scene built in', Math.round(performance.now() - T0), 'ms;', trees.count, 'trees,', W.b.length, 'buildings');
   if (self.__TEST) self.bootDone();
   else {
     document.body.dataset.wait = 1;
-    bar(1, '마을을 그리는 중');
+    bar(.69, '숲과 산길을 준비하는 중');
     const paint = async () => {
       await breathe();
       T_('treeCards', () => trees.late());
       await breathe();
+      bar(.71,'지형을 그래픽 메모리에 정리하는 중');
       pack();
       await breathe();
+      bar(.74,'카메라와 그림자를 맞추는 중');
       R.dry = true;
       try { frame(.016); } finally { R.dry = false; }
       await breathe();
       // Optional interior shaders must never hold the first picture hostage.
-      if (!q.pixels) {
+      bar(.75,'빛과 재질을 준비하는 중');
+      {
         const t0 = performance.now();
-        await first(r, R.rt, scene, R.cam);
+        await first(r, R.rt, scene, R.cam, !!q.pixels, ratio=>{
+          bar(.75+.19*ratio,'빛과 재질을 준비하는 중');
+          return yieldBuild();
+        });
         checkpoint();
         performance.measure('compile', { start: t0, end: performance.now() });
       }
       if (!q.pixels) sky.force = 2;
+      bar(.96,'첫 화면을 그리는 중');
+      await breathe();
       T_('firstFrame', () => frame(.016));
       if (r.getContext().isContextLost()) throw new Error('WebGL context lost');
       checkpoint();
+      bar(1,'준비 완료');
+      await breathe();
       delete document.body.dataset.wait;
       g.stats.ready();
       self.bootDone();

@@ -143,10 +143,19 @@ body[data-wait],#load{background:#192128 url(../previews/dawn.jpg) center/cover 
 }
 #panorama.live :is(.pano-top,.pano-tools){transition:opacity .35s}
 #panorama.live.quiet :is(.pano-top,.pano-tools){opacity:0;pointer-events:none}
-#title #avatar-choice img{width:44px;height:44px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 1px #fff4}
+#title #avatar-choice .portrait{width:44px;height:44px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 1px #fff4}
 @media(max-width:540px),(max-height:480px){
- #title #avatar-choice img{width:34px;height:34px}
+ #title #avatar-choice .portrait{width:34px;height:34px}
 }
 @media(prefers-reduced-motion:reduce){
  #panorama.live :is(.pano-top,.pano-tools){transition:none}
 }
+
+#avatar-choice .portrait{display:inline-block;flex:none;background:url(../data/travellers.webp) 13.4% 1% / 344% auto}
+#avatar-choice [data-avatar=f] .portrait{background-position:13.9% 90%}
+#load .track{height:8px;border-radius:8px;overflow:hidden;background:#fff3;position:relative}
+#bar{border-radius:inherit;transition:width .16s ease-out}
+#load .track:after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 32%,#fff8 50%,transparent 68%);animation:scan 1.65s infinite linear}
+@keyframes scan{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+#load .loading{width:min(520px,82vw);font-weight:600}
+#load #percent{font:700 18px/1.2 var(--f);font-variant-numeric:tabular-nums}
