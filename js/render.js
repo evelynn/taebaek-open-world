@@ -75,36 +75,38 @@ export class Render {
           float z=texture2D(tD,vUv).r;
           float dist=uNF.x/max(1.-z*(1.-uNF.x/uNF.y),.000001);
           float scatter=1.-exp(-min(220.,dist)*(.015+uHaze*.048));
-          vec2 dv=(uSunS.xy-vUv)*vec2(.92)/18.; float jj=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715)))); vec2 q=vUv+dv*jj; vec3 ac=vec3(0.); float ww=1.; for(int i=0;i<18;i++){ vec3 s=texture2D(tDiffuse,clamp(q,.001,.999)).rgb; float l=dot(s,vec3(.3,.6,.1)); ac+=min(s,vec3(3.5))*smoothstep(.55,1.9,l)*ww; ww*=.94; q+=dv; } vec2 sd=(uSunS.xy-vUv)*vec2(uRes.x/uRes.y,1.); c+=ac/18.*uSunS.z*.114*mix(.21,1.,sunVisibility)*scatter*exp(-dot(sd,sd)*1.6); } c=max(c,0.)*uExp*texture2D(tE,vec2(.5)).g; c=film(c); float l=dot(c,vec3(.2126,.7152,.0722)); c=max(mix(vec3(l),c,uSat*mix(.90,1.,smoothstep(.01,.12,l))),0.); c=mix(c,c*vec3(1.022,1.,.973),uWarm*smoothstep(.15,.9,l));
-        // Colour the low sun and its haze by projected angle. Luminance
-        // gates the effect so buildings and dark silhouettes stay opaque.
+          vec2 dv=(uSunS.xy-vUv)*vec2(.92)/18.; float jj=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715)))); vec2 q=vUv+dv*jj; vec3 ac=vec3(0.); float ww=1.; for(int i=0;i<18;i++){ vec3 s=texture2D(tDiffuse,clamp(q,.001,.999)).rgb; float l=dot(s,vec3(.3,.6,.1)); ac+=min(s,vec3(3.5))*smoothstep(.55,1.9,l)*ww; ww*=.94; q+=dv; } vec2 sd=(uSunS.xy-vUv)*vec2(uRes.x/uRes.y,1.); c+=ac/18.*uSunS.z*.114*mix(.21,1.,sunVisibility)*scatter*exp(-dot(sd,sd)*1.6); } c=max(c,0.)*uExp*texture2D(tE,vec2(.5)).g;
+        // Apply white balance in scene-linear space, before highlight compression.
+        const vec3 Y=vec3(.2126,.7152,.0722);
+        float day=1.-uNt;
+        float moisture=clamp(.75*uWet+.55*uSnow+.28*uHaze,0.,1.);
+        vec3 balance=vec3(1.015,1.,.981)+uWarm*vec3(.042,.002,-.055);
+        balance+=moisture*vec3(-.027,.003,.054);
+        c=film(c*mix(vec3(1.),balance,day));
+        float l=dot(c,Y);
+        // A luminance curve keeps hue stable. Leave room for bright cloud edges,
+        // open the deepest shadows slightly and retain dark-adapted night vision.
+        float middle=(1.-smoothstep(.45,.96,l));
+        float shadow=1.-smoothstep(.04,.31,l);
+        float contrast=day*(.69-.22*uHaze-.11*uSnow);
+        c*=1.+(l-.39)*middle*contrast;
+        c+=vec3(.0017,.0023,.0031)*shadow*day*smoothstep(0.,.009,l);
+        c*=vec3(1.)+day*shadow*vec3(-.047,.002,.062)*(1.-.6*moisture);
+        c+=vec3(.002,.004,.007)*uSnow*day*shadow*smoothstep(.004,.078,l);
+        c+=vec3(.002,.003,.004)*uWet*shadow*smoothstep(.003,.05,l);
+        // Prefer muted surfaces for saturation recovery; roll off near white.
+        float chroma=max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b));
+        float sat=uSat*(1.-.075*moisture-.065*shadow
+                       +.125*day*middle*(1.-smoothstep(.04,.35,chroma)));
+        sat*=1.-.23*smoothstep(.72,1.,l);
+        c=max(mix(vec3(dot(c,Y)),c,sat),0.);
+        // Keep low-sun glow behind the existing depth visibility test.
         float sunlit=uWarm*min(uSunS.z,1.)*sunVisibility;
         vec2 fromSun=(vUv-uSunS.xy)*vec2(uRes.x/uRes.y,1.);
         float radius2=dot(fromSun,fromSun);
-        float flare=sunlit*exp(-radius2*5.);
-        float high=smoothstep(.22,.84,l);
-        c*=mix(vec3(1.),vec3(1.12,.81,.49),high*flare);
-        c+=vec3(1.,.61,.24)*high*flare*(.18+1.15*exp(-radius2*200.));
-        // Hold whites and the black point. A small toe in daylight
-        // separates overlapping ridges and reduces flat grey shadows.
-        float daylight=1.-uNt;
-        float middle=1.-smoothstep(.42,.93,l);
-        vec3 tint=mix(vec3(.89,.986,1.085),vec3(1.05,1.009,.953),smoothstep(.04,.38,l));
-        c*=mix(vec3(1.),tint,middle*daylight);
-        c*=1.+(.18+.22*flare)*daylight*middle*(smoothstep(.025,.38,l)-.75);
-        // A cold reflected skylight in snow, with a softer toe on wet streets.
-        // No new samplers or intermediate render target on the mobile path.
-        float shade=(1.-smoothstep(.06,.43,l))*smoothstep(.002,.035,l);
-        float bounce=shade*daylight*(1.-flare*.65);
-        c+=vec3(.005,.009,.016)*bounce*uSnow;
-        c=mix(c,vec3(l),uWet*middle*daylight*.09);
-        c+=vec3(.003,.004,.006)*shade*uWet*(1.-.55*daylight);
-        // Increase midtone separation without clipping bright sky or the night floor.
-        float yGrade=clamp(dot(c,vec3(.2126,.7152,.0722)),0.,1.);
-        float roll=(yGrade-.43)*(1.-yGrade);
-        c*=1.+roll*mix(.21,.43,daylight)*(1.-.42*uHaze);
-        float chroma=clamp(max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b)),0.,1.);
-        c=mix(vec3(dot(c,vec3(.2126,.7152,.0722))),c,1.+.15*daylight*(1.-chroma)*(1.-uSnow));
+        float flare=sunlit*exp(-radius2*5.)*smoothstep(.22,.84,l);
+        c*=mix(vec3(1.),vec3(1.05,.89,.69),flare);
+        c+=vec3(1.,.67,.35)*flare*(.11+.74*exp(-radius2*200.));
         float v=dot(d,d); c*=1.-v*uVig*1.7; c=mix(c,vec3(.45,.02,.01),uHurt*smoothstep(.05,.45,v)); c=oetf(clamp(c,0.,1.)); float g=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453); c+=(g-.5)*.005; gl_FragColor=vec4(c*(1.-uFade),1.); }` });
     this.fr = 0; this.setQuality(q);
   }

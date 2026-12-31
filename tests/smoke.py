@@ -35,7 +35,15 @@ def check(browser, preset, url):
       const labels=[];
       for(let i=0;i<3;i++) {
         click('pano-prev');
+        const s=GAME.sky;
+        s.setWeather(['rain','snow','clear'][i]);
+        s.force=2;
         GAME.frame(.016);
+        const p=s.precip;
+        if(p.visible!==(i<2) || p.geometry.instanceCount!==(i<2?s.budget.drops:0))
+          throw Error('Weather instance budget mismatch on '+s.weather);
+        if(i<2 && p.material.uniforms.uFlake.value!==i)
+          throw Error('Unexpected precipitation type on '+s.weather);
         labels.push(document.getElementById('pano-name').textContent);
       }
       click('pano-exit');

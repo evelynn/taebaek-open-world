@@ -35,7 +35,16 @@ export const G = {
 const SC = THREE.ShaderChunk;
 SC.fog_pars_vertex = `varying vec3 vWP;`;
 SC.fog_vertex = `vWP = (inverse(viewMatrix) * mvPosition).xyz;`;
-SC.fog_pars_fragment = `${self.__NAN ? '#define NANC vec3(30.,0.,30.)' : '#define NANC vec3(.02)'}
+// Normalized forward phase for both the horizon and aerial perspective.
+// The broad lobe accounts for diffuse skylight around the solar direction.
+export const fogPhase = `
+float fogPhase(float mu){
+  float u=clamp(mu,0.,1.);
+  float g=inversesqrt(1.+19.*(1.-u));
+  return .35*u*u*u*u + .65*u*g*g*g;
+}`;
+SC.fog_pars_fragment = `${fogPhase}
+${self.__NAN ? '#define NANC vec3(30.,0.,30.)' : '#define NANC vec3(.02)'}
 varying vec3 vWP;
 uniform vec3 uFogA,uFogB,uSunDir,uSunCol; uniform vec4 uFogD; uniform float uNight;
 vec3 aerial(vec3 c, vec3 wp){
@@ -50,14 +59,17 @@ vec3 aerial(vec3 c, vec3 wp){
   float rise=endHeight-base;
   float column=abs(rise)<.003 ? exp(-base) : (exp(-base)-exp(-endHeight))/rise;
   float bank=(.000026+.000075*air)*L*column*smoothstep(45.,440.,L);
-  vec3 T=exp(-od*vec3(.72,1.,1.42)-bank*vec3(.83,1.,1.14));
-  float mu=max(dot(d,uSunDir),0.);
-  vec3 S=mix(uFogA,uFogB,pow(mu,6.)*.75+pow(mu,40.)*.25);
-  // Haze gathers on the valley floor. Ridges above it retain their local contrast.
+  // Integrate extinction before the exponential. Water droplets scatter
+  // more neutrally than dry air. Thin out the valley layer above the ridges.
   float clear=(1.-air)*(1.-uNight);
   float high=smoothstep(.12,1.65,endHeight);
-  T=pow(max(T,vec3(.000001)),vec3(1.-clear*(.11+.19*high)));
-  S*=mix(vec3(1.),vec3(.89,.947,1.025),clear*(1.-mu*mu));
+  vec3 extinction=mix(vec3(.68,1.,1.50),vec3(.96,1.,1.045),air);
+  vec3 depth=od*extinction*(1.-clear*(.16+.17*high))
+            +bank*vec3(.88,1.,1.12)*(1.-.45*high);
+  vec3 T=exp(-depth);
+  float mu=clamp(dot(d,uSunDir),0.,1.);
+  vec3 S=mix(uFogA,uFogB,fogPhase(mu));
+  S*=mix(vec3(1.),vec3(.86,.941,1.04),clear*(1.-mu*mu));
   return c*T+S*(1.-T);
 }`;
 SC.fog_fragment = `gl_FragColor.rgb = aerial(gl_FragColor.rgb, vWP);
