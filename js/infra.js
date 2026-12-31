@@ -1,3 +1,4 @@
+import {lampHead,transformer,signalHead} from './streetHardware.js';
 // infra.js — kerbs, road paint, signals, lamps, poles and wires, river channels, bridges, the Taebaek Line
 import { MIR, MIRROR, WET } from './mirror.js';
 import { THREE, G, V3, std, glc, Geo, Scatter, rng, clamp, lerp, sstep, col, canvasTex, TAU, boulder, ROCK } from './core.js';
@@ -128,7 +129,7 @@ export class Roads {
   furniture() {
     const sc = this.scene, r = this.r, steel = plain(0x9ea2a5, .38, .7), dark = plain(0x2a2d30, .55, .4), conc = std({ color: 0xffffff, roughness: .92 }, { key: 'polec', vhead: 'varying vec3 vL;', vert: 'vL=position;', head: 'varying vec3 vL;', color: `{ vec4 d=det(1.,vec2(atan(vL.z,vL.x)*.28,vL.y)/1.1+vWP.xz*.013*0.); vec3 c=mix(${glc('#86837b')},${glc('#aca89d')},d.b)*(.5+.75*d.b)*mix(.6,1.03,d.a); float run=texture2D(uNoise,vec2(atan(vL.z,vL.x)*.5,vL.y*.03)).a; c*=mix(1.,.62,smoothstep(.45,.75,run)); float a=atan(vL.z,vL.x); float hz=step(1.05,vL.y)*step(vL.y,1.95); float st=step(.5,fract((vL.y+a*.16)*2.6)); if(vL.y<2.2) c=mix(c,mix(vec3(.035),${glc('#c79a22')},st)*(.6+.5*d.b),hz*.92); float po=step(2.02,vL.y)*step(vL.y,2.42)*step(abs(a-1.2),.75); c=mix(c,mix(vec3(.72,.70,.64),mix(vec3(.10,.16,.35),vec3(.5,.08,.06),step(.5,h21(floor(vWP.xz)))),step(.55,h21(floor(vec2(a*9.,vL.y*26.)))))*(.7+.3*d.b),po*step(.55,h21(floor(vWP.xz+.5)+3.))); c*=mix(.55,1.,smoothstep(-.1,.6,vL.y)); diffuseColor.rgb=c; }` });
     // --- street lamp
-    let g = new Geo(), h = new Geo(); g.tube([0, 0, 0], [0, .5, 0], .15, .11, 10); g.tube([0, .5, 0], [0, 8.2, 0], .085, .055, 10); g.tube([0, 8.1, 0], [0, 8.75, .75], .05, .045, 8); g.tube([0, 8.75, .75], [0, 8.9, 1.9], .045, .04, 8); g.box(0, 8.93, 2.25, .13, .045, .42); h.box(0, 8.875, 2.25, .10, .012, .34);
+    let g = new Geo(), h = new Geo(); g.tube([0, 0, 0], [0, .5, 0], .15, .11, 10); g.tube([0, .5, 0], [0, 8.2, 0], .085, .055, 10); g.tube([0, 8.1, 0], [0, 8.75, .75], .05, .045, 8); g.tube([0, 8.75, .75], [0, 8.9, 1.9], .045, .04, 8); lampHead(g,h);
     this.lampGlow = std({ color: 0xdfe3e2, emissive: 0xffd9a0, emissiveIntensity: 1, roughness: .4 }, { key: 'glow', color: 'totalEmissiveRadiance*=uNight*9.;' }); const LS = new Scatter(sc, [[g.build(), steel], [h.build(), this.lampGlow, true]], { far: 420, name: 'lamp' });
 
 
@@ -147,7 +148,7 @@ export class Roads {
 
     // --- concrete utility pole
     g = new Geo(); h = new Geo(); g.tube([0, -.5, 0], [0, 10.5, 0], .17, .11, 10, true); h.box(0, 9.6, 0, .95, .045, .045); h.box(0, 8.9, 0, .7, .04, .04); for (const x of [-.85, -.3, .3, .85]) h.tube([x, 9.65, 0], [x, 9.9, 0], .05, .035, 6, true); h.box(0, 6.2, .16, .16, .22, .08); const PO = new Scatter(sc, [[g.build(), conc], [h.build(), dark]], { far: 300, name: 'pole' });
-    g = new Geo(); g.tube([.42, 7.3, 0], [.42, 8.35, 0], .27, .27, 12, true); g.tube([.42, 8.35, 0], [.42, 8.45, 0], .18, .1, 8, true); g.box(.2, 7.6, 0, .2, .03, .05); const TR = new Scatter(sc, [[g.build(), plain(0x7f8a86, .5, .3)]], { far: 220, name: 'trafo' });
+    g = transformer(); const TR = new Scatter(sc, [[g.build(), plain(0x7f8a86, .5, .3)]], { far: 220, name: 'trafo' });
     const wires = new Map(), wire = (a, b, sag) => { const k = Math.floor(a[0] / 240) + ',' + Math.floor(a[2] / 240); let w = wires.get(k); if (!w) wires.set(k, w = []); let p = a; for (let i = 1; i <= 7; i++) { const t = i / 7, q = [lerp(a[0], b[0], t), lerp(a[1], b[1], t) - sag * 4 * t * (1 - t), lerp(a[2], b[2], t)]; w.push(...p, ...q); p = q; } }; this.wire = wire;
     const CBL = this.cbl = new Chunks(this.scene, plain(0x17181a, .72), 120, undefined, true); const clear = (x, z, m) => { for (const b of W.cellOf(W.bg, x, z)) if (polyD(b.p, x, z) < m) return false; return riverD(x, z) > .4 && railD(x, z) > 7; };
     for (const R of W.roads) { const urb = urbanAt(R.p[0][0], R.p[0][1]);
@@ -158,7 +159,7 @@ export class Roads {
           // service drops to the nearest houses
           let c = 0; W.near(W.bg, a, b, q => { if (c > 2 || q.wd) return; const e = Math.hypot(q.cx - a, q.cz - b); if (e < 17) { q.wd = 1; c++; const p = q.p.reduce((m, v) => Math.hypot(v[0] - a, v[1] - b) < Math.hypot(m[0] - a, m[1] - b) ? v : m); wire([a, y + 8.3, b], [p[0], q.y + Math.min(q.f * 2.9, 8) - .3, p[1]], .5); } }); } } }
     // --- signals
-    g = new Geo(); g.tube([0, 0, 0], [0, 6.6, 0], .12, .09, 10, true); g.tube([0, 6.2, 0], [0, 6.45, 5.6], .06, .045, 8, true); g.box(0, 6.42, 4.7, .10, .19, .68); g.box(.16, 6.72, 4.7, .26, .015, .7); g.box(0, 2.5, .2, .12, .25, .1); const SP = new Scatter(sc, [[g.build(), plain(0x5a5f61, .5, .5)]], { far: 330, name: 'signal' }); this.bulbs = [];
+    g = new Geo(); g.tube([0, 0, 0], [0, 6.6, 0], .12, .09, 10, true); g.tube([0, 6.2, 0], [0, 6.45, 5.6], .06, .045, 8, true); signalHead(g); const SP = new Scatter(sc, [[g.build(), plain(0x5a5f61, .5, .5)]], { far: 330, name: 'signal' }); this.bulbs = [];
     for (const s of this.signals) for (const e of W.inc[s.i]) { const [R, sg2] = e; if (!R.maj || R.len < 16) continue; const end = sg2 < 0, t = end ? R.tb : R.ta, d = end ? R.len - t - 5.8 : t + 5.8; if (d < 0 || d > R.len) continue; const [x, z, tx, tz] = polyAt(R, d), k = end ? 1 : -1, o = R.w + .5, a = x - tz * k * o, b = z + tx * k * o; if (roadD(a, b, R) < .2) continue; // near side, on the driver's right
         const y = heightAt(a, b) + SIDE_H, yaw = Math.atan2(tz * k, -tx * k); SP.add(a, y, b, yaw); W.addSolid(a, b, .16, 7, 'signal'); const inx = tz * k, inz = -tx * k, bx = -tx * k, bz = -tz * k; for (let i = 0; i < 3; i++) this.bulbs.push({ s, ri: R.i, i, x: a + inx * (5.13 - i * .43) + bx * .115, y: y + 6.42, z: b + inz * (5.13 - i * .43) + bz * .115, yaw: Math.atan2(bx, bz) }); }
     const bg = new THREE.CircleGeometry(.155, 14), bm = std({ color: 0x111111, emissive: 0xffffff, roughness: .35 }, { key: 'bulb', snow: false, head: '', color: `
