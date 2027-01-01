@@ -15,14 +15,16 @@
 #c{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none;touch-action:none;transition:opacity .9s}#hdr-screen{position:fixed;inset:0;width:100%;height:100%;display:block;pointer-events:none}#c.hdr-source{opacity:0!important;transition:none}body[data-wait]{background:linear-gradient(#7fa6c4,#cfd8d6 56%,#7c8a66 56.4%,#3a4530)}body[data-wait] #c{opacity:0}#wait{display:none}body[data-wait] #wait{display:block;position:fixed;right:clamp(16px,3vw,40px);bottom:clamp(16px,3vw,36px);z-index:21;margin:0;padding:8px 14px;border-radius:4px;background:rgba(20,16,10,.62);color:#fff;font-weight:700;font-size:15px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
-<meta name="taebaek-build" content="v1.9.0">
+<meta name="taebaek-build" content="v1.10.0">
 <script type="importmap">{
   "imports": {
+    "./js/facadeParts.js": "./js/facadeParts.js?v=45866e6054",
+    "./js/coachwork.js": "./js/coachwork.js?v=be7226928b",
     "./js/hdr.js": "./js/hdr.js?v=e48d649242",
     "./js/optics.js": "./js/optics.js?v=d92c1014f0",
     "./js/headlights.js": "./js/headlights.js?v=de5532ef83",
     "./js/wheelSpray.js": "./js/wheelSpray.js?v=8845177ceb",
-    "./js/trim.js": "./js/trim.js?v=ecbad8db1c",
+    "./js/trim.js": "./js/trim.js?v=de1e0e1f30",
     "./js/traversal.js": "./js/traversal.js?v=8f6234fe91",
     "./js/obstacles.js": "./js/obstacles.js?v=6bfe102f32",
     "./js/hikerWardrobe.js": "./js/hikerWardrobe.js?v=8e4e3a3b03",
@@ -44,7 +46,7 @@
     "./js/photoTrips.js": "./js/photoTrips.js?v=b52a5e4495",
     "three": "./vendor/three/build/three.module.js",
     "three/addons/": "./vendor/three/examples/jsm/",
-    "./js/buildings.js": "./js/buildings.js?v=081e0269e5",
+    "./js/buildings.js": "./js/buildings.js?v=21b4f3b615",
     "./js/grounds.js": "./js/grounds.js?v=a5c010d572",
     "./js/highland.js": "./js/highland.js?v=86b908d5b7",
     "./js/infra.js": "./js/infra.js?v=037d6ee3bc",
@@ -66,7 +68,7 @@
     "./js/lights.js": "./js/lights.js?v=42a62eb024",
     "./js/core.js": "./js/core.js?v=bff0d44f4b",
     "./js/mirror.js": "./js/mirror.js?v=dda39eb390",
-    "./js/cars.js": "./js/cars.js?v=c34b08d646",
+    "./js/cars.js": "./js/cars.js?v=be402f3969",
     "./js/reflections.js": "./js/reflections.js?v=fa0b1eb61c",
     "./js/world.js": "./js/world.js?v=1f7c768954",
     "./js/survey.js": "./js/survey.js?v=d57c802fe7",
@@ -122,7 +124,7 @@
     <button id="fest-toggle" aria-controls="fest-list" aria-expanded="false">계절 축제</button>
     <div id="fest-list" aria-label="계절 축제" hidden></div>
   </div>
-  <footer><details id="attribution"><summary>지도 및 제작 정보</summary><small>태백 오픈월드 v1.9.0 · 지도 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap 기여자</a> · 건물 국토교통부 GIS건물통합정보, © <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a>(ODbL) · 상호 소상공인시장진흥공단 상가(상권)정보 · 위성 <a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless</a> by EOX IT Services GmbH · 지형 Terrain Tiles · 헤드폰을 끼면 더 좋습니다</small></details>
+  <footer><details id="attribution"><summary>지도 및 제작 정보</summary><small>태백 오픈월드 v1.10.0 · 지도 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap 기여자</a> · 건물 국토교통부 GIS건물통합정보, © <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a>(ODbL) · 상호 소상공인시장진흥공단 상가(상권)정보 · 위성 <a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless</a> by EOX IT Services GmbH · 지형 Terrain Tiles · 헤드폰을 끼면 더 좋습니다</small></details>
     <div class="locator"><i></i> 강원특별자치도 태백시 <span>37°10′ N　128°59′ E</span></div>
   </footer>
   <section id="panorama" aria-label="풍경 감상" hidden>

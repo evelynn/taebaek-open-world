@@ -1,3 +1,4 @@
+import { bodyKit,hubKit,joinParts,CloseTyres } from './coachwork.js';
 import { WheelSpray } from './wheelSpray.js';
 import { decodeBytes as dec } from './geometryBytes.js';
 // cars.js — the vehicles you see: modelled bodies (data/cars.json, made in Blender for this project), one material that knows its parts, wheels, lights
@@ -95,6 +96,12 @@ void body(inout vec3 c,inout float ro,inout float me,inout float cc,inout vec3 e
      ro+=.11*drop;
      c+=vec3(.12,.15,.17)*drop;
    }
+   // Rear demister filaments on sloping back glass.
+   if(uKind<1.5 && p.z<-.48 && n.z<-.23 && abs(n.x)<.48 && a<.018){
+     float q=abs(fract((p.y-bl)*36.)-.5);
+     float line=(1.-smoothstep(.012,.042+a*19.,q))*min(1.,.002/a);
+     c=mix(c,vec3(.092,.046,.023),.55*line);
+   }
    return; }
  else if(P<2.5){ c=vec3(.020,.020,.021); ro=.50; me=0.; cc=.12; }
  else if(P<3.5){ c=vec3(.66,.67,.68); ro=.13; me=1.; cc=0.; }
@@ -105,11 +112,23 @@ void body(inout vec3 c,inout float ro,inout float me,inout float cc,inout vec3 e
  else if(P<9.5){ c=vec3(.62,.23,.02); ro=.10; me=0.; em+=vec3(1.,.42,.04)*6.*step(.5,blink*sign(p.x)+step(1.5,abs(blink))); }
  else if(P<10.5){ c=vec3(.050,.052,.056); ro=.20; me=.55; cc=1.; }
  else if(P<12.5){ float yc=sgn>0.?uPy.x:uPy.y; vec2 pl=clamp(vec2(p.x*sgn/.52+.5,(p.y-yc)/.11+.5),.004,.996); float k=uKind>1.5&&uKind<2.5?112.+floor(id*11.99):skin>1.5||bus?124.+floor(id*3.99):floor(id*111.99); c=texture2D(uPlate,vec2((mod(k,4.)+pl.x)*.25,1.-(floor(k*.25)+1.-pl.y)/32.)).rgb; ro=.4; me=0.; cc=.2; }
- else if(P<13.5){ c=vec3(.0035); ro=1.; me=0.; cc=0.; return; }
+ else if(P<13.5){ c=vec3(.0035); ro=1.; me=0.; cc=0.; }
  else if(P<14.5){ c=vec3(.020,.020,.021); ro=.90; me=0.; cc=0.; }
  else if(P<16.5){ c=vec3(.56,.57,.58); ro=uKind>1.5&&uKind<2.5&&n.y>.7?.55:.16; me=1.; cc=0.; }
  else if(P<17.5){ c=vec3(.62,.62,.60); ro=.10; me=0.; }
+ else if(P>18.5){c=vec3(.45,.48,.51);ro=.28;me=.83;cc=.36;}
  else { float hw=sgn>0.?.94:.62; float k=floor(id*7.99); vec2 u=clamp(vec2(p.x*sgn/hw*.5+.5,(p.y-(sgn>0.?2.90:2.88))/.16+.5),.01,.99); vec3 t=texture2D(uDest,vec2(u.x,1.-(k+1.-u.y)/8.)).rgb; c=vec3(.004); ro=.3; me=0.; em+=t*t*(1.5+uNight*.8); }
+ // Offset grille cells on the dark intake material only.
+ if((abs(P-2.)<.1 || abs(P-13.)<.1) && p.z>L-.26 && p.y<bl-.09 && abs(p.x)<Wd*.68 && a<.016){
+   vec2 q=p.xy*vec2(32.,44.);
+   float row=floor(q.y);
+   vec2 tile=abs(fract(q+vec2(.5*mod(row,2.),0.))-.5);
+   float border=max(tile.x,.52*tile.x+tile.y*.76);
+   float web=smoothstep(.367,.49,border)*(1.-smoothstep(.004,.016,a));
+   c=mix(c,vec3(.094,.102,.11),web);
+   ro=mix(ro,.37,web);me=mix(me,.62,web);
+ }
+ if(abs(P-13.)<.1)return;
  // Moulded optics: prismatic cells, internal separators and a lens rim.
  if(P>4.5 && P<9.5 && a<.048){
    vec2 cell=vec2(abs(n.x)>.65?p.z:p.x,p.y)*vec2(26.,37.);
@@ -216,10 +235,12 @@ export class Fleet { // draws every vehicle in the game with a handful of instan
     for (const [k, T] of Object.entries(TYPES)) { const M = C[k]; Object.assign(T, { L: M.L, W: M.W, belt: M.belt, wr: M.wr, wbz: M.wb, wb: M.wb[0] - M.wb[1], tr: M.tr, w: M.w }); const V4 = THREE.Vector4, U = { uD: { value: new V4(M.L, M.W, M.belt, 0) }, uIn: { value: new V4(...T.inn) }, uSt: { value: new V4(...T.st, 0) }, uPy: { value: new THREE.Vector2(...T.py) }, uKind: { value: T.kind }, ...U0, ...MIR };
       const mat = std({ color: 0xffffff, roughness: .4, metalness: .3, clearcoat: 1, clearcoatRoughness: .045 }, { key: 'carbody', reflectivity: 'max(gGL,.70*gCC)*(1.-smoothstep(.22,.56,material.roughness))*vAo', physical: true, snow: false, uniforms: U, vhead: 'attribute vec4 aC; attribute float aPt,aAo; flat varying vec3 vCO; flat varying vec4 vC; varying vec3 vO,vON; flat varying float vPt; varying float vAo;', vert: 'vCO=vec3(0.,1.5,9.);\n#ifdef USE_INSTANCING\n vCO=transpose(mat3(instanceMatrix))*(cameraPosition-instanceMatrix[3].xyz);\n#endif\n vC=aC; vO=position; vON=normal; vPt=aPt; vAo=aAo;', head: MIRROR + BODY, color: `{ float cc_=1.; body(diffuseColor.rgb,roughnessFactor,metalnessFactor,cc_,totalEmissiveRadiance); gCC=cc_; gGL=bGL; vec3 wn_=wNorm(normal); if(uSnow>.01&&vPt!=1.&&vPt!=13.) addSnow(diffuseColor.rgb,roughnessFactor,wn_,vO*2.,uSnow*.7*smoothstep(.35,.7,vAo)); }`, patch: s => { s.fragmentShader = s.fragmentShader.replace('void main() {', 'float gCC=1.;float gGL=0.;\nvoid main() {').replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
 { vec3 rw=wNorm(reflect(-geometryViewDir,geometryNormal)); float az=atan(rw.z,rw.x)*2.6; vec2 cl=floor(vWP.xz/9.); float k=az+h21(cl)*9.; float i0=floor(k*2.),kf=smoothstep(.25,.75,fract(k*2.)); float s0=mix(.10,.42,h11(i0*7.3+cl.x))*step(.25,h11(i0*3.1+cl.y)),s1=mix(.10,.42,h11((i0+1.)*7.3+cl.x))*step(.25,h11((i0+1.)*3.1+cl.y)),sk=mix(s0,s1,kf); float m=smoothstep(sk-.16,sk+.16,rw.y)*smoothstep(-.30,.02,rw.y+.10); m=mix(m,1.,step(.55,rw.y)); float q=mix(.16,1.,m); radiance*=mix(vec3(q),vec3(1.),smoothstep(.2,.6,roughnessFactor)); clearcoatRadiance*=q; vec4 mr=mirror(vWP,rw,roughnessFactor),mc=mirror(vWP,rw,.02); radiance=mix(radiance,mr.rgb,mr.a); clearcoatRadiance=mix(clearcoatRadiance,mc.rgb,mc.a); } { float ao_=mix(.06,1.,vAo); radiance*=ao_; clearcoatRadiance*=mix(.2,1.,vAo); }`).replace('#include <aomap_fragment>', '#include <aomap_fragment>\n reflectedLight.indirectDiffuse*=mix(.12,1.,sat(vAo*1.2));').replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat*=gCC; material.clearcoatRoughness+=.11*(1.-gCC); material.specularF90=mix(1.,.62,gGL); material.specularColor=mix(material.specularColor,vec3(.085),gGL);'); } });
-      const base = M.lod.map(decodeModel); /* two lighter bodies over the vertices of the third (data/carlod.json) */ for (const ix of W.carlod && W.carlod[k] || []) base.push(share(base[2], new THREE.BufferAttribute(dec(ix, Uint16Array), 1))); const lod = base.map(g => { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aC', a); const I = new THREE.InstancedMesh(g, mat, cap); I.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); I.instanceMatrix.setUsage(THREE.DynamicDrawUsage); I.frustumCulled = false; I.castShadow = I.receiveShadow = true; I.count = 0; I.visible = false; scene.add(I); return I; });
+      const base = M.lod.map(decodeModel); base[0]=joinParts(base[0],bodyKit(k,T)); /* two lighter bodies over the vertices of the third (data/carlod.json) */ for (const ix of W.carlod && W.carlod[k] || []) base.push(share(base[2], new THREE.BufferAttribute(dec(ix, Uint16Array), 1))); const lod = base.map(g => { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aC', a); const I = new THREE.InstancedMesh(g, mat, cap); I.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); I.instanceMatrix.setUsage(THREE.DynamicDrawUsage); I.frustumCulled = false; I.castShadow = I.receiveShadow = true; I.count = 0; I.visible = false; scene.add(I); return I; });
       const sh = [2, Math.min(3, base.length - 1)].map(l => { const I = new THREE.InstancedMesh(share(base[l], base[l].index), mat, 60); I.instanceMatrix.setUsage(THREE.DynamicDrawUsage); I.frustumCulled = false; I.castShadow = true; I.visible = false; I.count = 0; scene.add(I); SHADE.set.push(I); return I; }); for (const I of lod) I.castShadow = false; this.K[k] = { T, lod, sh, extra: this.extra(k, T, cap), c: lod.map(() => 0) }; }
     const wm = std({ color: 0xffffff }, { key: 'carwheel', snow: false, vhead: 'attribute float aPt,aAo; varying vec3 vO; flat varying float vPt; varying float vAo;', vert: 'vO=position; vPt=aPt; vAo=aAo;', head: 'varying vec3 vO; flat varying float vPt; varying float vAo;', color: WCOL, patch: s => { s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>' + AOFIX).replace('#include <aomap_fragment>', AOD); } });
-    this.Wh = {}; for (const k of new Set(Object.values(TYPES).map(t => t.w))) this.Wh[k] = [...C['w_' + k], null].map((mm, l) => { const ix = W.carlod && W.carlod['w_' + k]; const I = new THREE.InstancedMesh(mm ? decodeModel(mm) : ix ? share(this.w2, new THREE.BufferAttribute(dec(ix[0], Uint16Array), 1)) : this.w2, wm, [80, 320, 400, 400][l]); if (l === 2) this.w2 = I.geometry; I.frustumCulled = false; I.castShadow = l < 2; I.receiveShadow = true; I.count = 0; I.visible = false; I.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(I); return I; }); delete W.cars; delete W.carlod;
+    this.Wh = {}; for (const k of new Set(Object.values(TYPES).map(t => t.w))) this.Wh[k] = [...C['w_' + k], null].map((mm, l) => { const ix = W.carlod && W.carlod['w_' + k]; const I = new THREE.InstancedMesh(mm ? (l===0?joinParts(decodeModel(mm),hubKit(k)):decodeModel(mm)) : ix ? share(this.w2, new THREE.BufferAttribute(dec(ix[0], Uint16Array), 1)) : this.w2, wm, [80, 320, 400, 400][l]); if (l === 2) this.w2 = I.geometry; I.frustumCulled = false; I.castShadow = l < 2; I.receiveShadow = true; I.count = 0; I.visible = false; I.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(I); return I; }); delete W.cars; delete W.carlod;
+    this.closeTyres=new CloseTyres(wm);
+    scene.add(this.closeTyres);
     this.spray=new WheelSpray();
     scene.add(this.spray);
     this.lots = new Lots(scene); this.blob = this.blobs(); this.headlights = new Headlights(); this.M = new THREE.Matrix4(); this.M2 = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.all = new Set();
@@ -260,15 +281,21 @@ export class Fleet { // draws every vehicle in the game with a handful of instan
         list=visible;
       }
     }
+    this.closeTyres.count=0;
     this.spray.update(list,cp,W.lowq?10:32);
     const lk = this.lk; this.headlights.update(list, cp, dt); let on = 0; for (const k in this.K) { const K = this.K[k]; K.c.fill(0); for (const I of K.sh) I.count = 0; for (const e in K.extra) K.extra[e].count = 0; } for (const k in this.Wh) for (const I of this.Wh[k]) I.count = 0; const M = this.M, M2 = this.M2, o = new V3(), sc = new V3(1, 1, 1), t = G.uTime.value, up = new V3(0, 1, 0);
     for (const v of list) { const K = this.K[v.type], T = K.T, d = Math.hypot(v.x - cp.x, v.z - cp.z, (v.y - cp.y) * .7); v.dist = d; if (d > 480) continue; const big = T.kind === 3 ? 1.5 : 1; if (d > 45) { sp.center.set(v.x, v.y + 1, v.z); sp.radius = T.L * .6 + 1; if (!fr.intersectsSphere(sp) && !(d < 180 && SHADE.has(v.x, v.y, v.z, 9))) continue; } const top = K.c.length - 1; let l = d < (v.parked ? 11 : 17) * lk * big ? 0 : d < (v.parked ? 28 : 36) * lk * big ? 1 : d < 80 * lk * big ? 2 : d < 190 * lk * big ? 3 : 4; if (l > top) l = top; while (l < top && K.c[l] >= 130) l++; if (K.c[l] >= 130) continue; const i = K.c[l]++, I = K.lod[l]; M.compose(v.p, v.q, sc); I.setMatrixAt(i, M); if (d < 190 && SHADE.has(v.x, v.y, v.z, 6)) { const s = K.sh[d < 45 ? 0 : 1]; if (s.count < 60) s.setMatrixAt(s.count++, M); } /* the shadow does not need the door handles */ I.instanceColor.setXYZ(i, v.c.r, v.c.g, v.c.b); const lamp = v.lights ? 1 : 0, bk = v.blink || 0; I.geometry.attributes.aC.setXYZW(i, lamp + clamp(v.brake || 0, 0, .95), v.id, (v.skin || 0) + (v.parked ? 0 : 4), v.service && v.atStop && v.doorOpen>0 ? 4+v.doorOpen : bk && (t * 1.5 + v.id) % 1 < .5 ? bk : 0);
       if (d < 150 && on < 260 && v.y - (v.gy ?? v.y) < .5) { o.set(0, .035, 0).applyQuaternion(v.q).add(v.p); S3.set(T.W + .20, 1, T.L + .22); M2.compose(o, v.q, S3); this.tyres.setXYZW(on,T.tr*.5/S3.x,T.wbz[0]/S3.z,T.wbz[1]/S3.z,S3.z/(T.wr*.94));
         this.blob.setMatrixAt(on++, M2); }
       if (d < 200) { const E = K.extra, put = e => { if (e.count < e.instanceMatrix.count) e.setMatrixAt(e.count++, M); }; if (E.b && v.id > .45) put(E.b); if (v.skin === 2 && E.taxi) put(E.taxi); if (v.skin === 1 && E.pol) { put(E.pol); put(E.red); put(E.blue); } }
-      if (d < (v.parked ? 90 : 140)) { const r = T.wr, tw = T.tr / 2, wl = this.Wh[T.w], lv = d < 8 * lk * big ? 0 : d < 36 * lk * big ? 1 : d < 80 * lk * big ? 2 : 3; for (let f = 0; f < 2; f++) for (let s = -1; s <= 1; s += 2) for (let e = 0; e < (f && T.kind > 1 && lv < 2 ? 2 : 1); e++) { const z = T.wbz[f]; o.set(s * (tw - e * (T.kind === 3 ? .32 : .20)), r + (v.susp ? v.susp[f * 2 + (s > 0 ? 1 : 0)] || 0 : 0), z); o.applyQuaternion(v.q).add(v.p); Q1.setFromAxisAngle(up, (f === 0 ? (v.steer || 0) : 0) + (s < 0 ? Math.PI : 0)); Q2.setFromAxisAngle(XA, (v.spin || 0) * (s < 0 ? -1 : 1)); Q1.multiply(Q2); this.q.copy(v.q).multiply(Q1); M2.compose(o, this.q, S3.set(r, r, r)); let q = e ? Math.max(lv, 1) : lv; while (q < 3 && wl[q].count >= wl[q].instanceMatrix.count) q++; if (wl[q].count < wl[q].instanceMatrix.count) wl[q].setMatrixAt(wl[q].count++, M2); } }
+      if (d < (v.parked ? 90 : 140)) { const r = T.wr, tw = T.tr / 2, wl = this.Wh[T.w], lv = d < 8 * lk * big ? 0 : d < 36 * lk * big ? 1 : d < 80 * lk * big ? 2 : 3; for (let f = 0; f < 2; f++) for (let s = -1; s <= 1; s += 2) for (let e = 0; e < (f && T.kind > 1 && lv < 2 ? 2 : 1); e++) { const z = T.wbz[f]; o.set(s * (tw - e * (T.kind === 3 ? .32 : .20)), r + (v.susp ? v.susp[f * 2 + (s > 0 ? 1 : 0)] || 0 : 0), z); o.applyQuaternion(v.q).add(v.p); Q1.setFromAxisAngle(up, (f === 0 ? (v.steer || 0) : 0) + (s < 0 ? Math.PI : 0)); Q2.setFromAxisAngle(XA, (v.spin || 0) * (s < 0 ? -1 : 1)); Q1.multiply(Q2); this.q.copy(v.q).multiply(Q1); M2.compose(o, this.q, S3.set(r, r, r)); let q = e ? Math.max(lv, 1) : lv; while (q < 3 && wl[q].count >= wl[q].instanceMatrix.count) q++; if (wl[q].count < wl[q].instanceMatrix.count) {
+          wl[q].setMatrixAt(wl[q].count++, M2);
+          if(q===0) this.closeTyres.put(M2,T.w,cp,fr,W.lowq);
+        } } }
     }
     for (const k in this.K) { const K = this.K[k]; for (const I of K.sh) { I.userData.sh = I.count > 0; if (I.count) I.instanceMatrix.needsUpdate = true; } K.lod.forEach((I, l) => { I.count = K.c[l]; I.visible = I.count > 0; if (I.count) { I.instanceMatrix.needsUpdate = I.instanceColor.needsUpdate = I.geometry.attributes.aC.needsUpdate = true; } }); for (const e in K.extra) { K.extra[e].visible = K.extra[e].count > 0; K.extra[e].instanceMatrix.needsUpdate = true; } } const E = this.K.sedan.extra, f = Math.floor(t * 7) % 4; E.red.material.emissiveIntensity = this.siren && f < 2 ? 14 : .1; E.blue.material.emissiveIntensity = this.siren && f >= 2 ? 16 : .1;
+    this.closeTyres.visible=this.closeTyres.count>0;
+    if(this.closeTyres.visible)this.closeTyres.instanceMatrix.needsUpdate=true;
     for (const k in this.Wh) for (const I of this.Wh[k]) { I.visible = I.count > 0; if (I.count) I.instanceMatrix.needsUpdate = true; } this.blob.count = on; this.tyres.needsUpdate=true; this.blob.instanceMatrix.needsUpdate = true;  }
 }
 const Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), XA = new V3(1, 0, 0), S3 = new V3();

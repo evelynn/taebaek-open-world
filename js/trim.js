@@ -1,15 +1,30 @@
+import { FacadeParts } from './facadeParts.js';
 import { panelled } from './namedPlaces.js';
 // trim.js — the things bolted onto Korean walls: sills, steel window bars, door canopies, downpipes, yellow gas lines, outside stairs, chimneys
 import { THREE, std, glc, Geo, Scatter, rng, col, clamp, TAU } from './core.js';
 import { W, heightAt, roadD, roadRoom, polyD } from './world.js';
 // the same hashes the facade shader uses, so real pieces land exactly on drawn windows
 export const fr = v => v - Math.floor(v), f32 = Math.fround, h11 = p => { p = f32(fr(f32(p * .1031))); p = f32(p * f32(p + 33.33)); p = f32(p * f32(p + p)); return fr(p); };
-export function openings(st, seed, fl, front, len, H) { // windows and doors of one wall: {u, y0, y1, w, f, door}
+export function openings(st, seed, fl, front, len, H, hardware=false) { // windows and doors of one wall: {u, y0, y1, w, f, door}
   seed = f32(seed); let fh = 2.9, g0 = 2.9, bw = 3.1, hw0 = .8, s00 = .95, s1 = 2.25; if (st === 1) { bw = 3.4; hw0 = 1.05; s00 = .85; s1 = 2.3; } else if (st === 2) { fh = 3.3; g0 = 3.9; bw = 2.7; hw0 = 1.05; s00 = .9; s1 = 2.55; } else if (st === 4) { fh = 3.5; g0 = 3.5; bw = 3; hw0 = 1.22; s00 = .95; s1 = 2.75; }
-  if (st === 2 && seed > .585 && seed < .655 && fl > 2.5) return [];
+  // The thin frames fit narrow glass bays where masonry trim would overlap.
+  const ribbon=st===2 && seed>.585 && seed<.655 && fl>2.5;
+  if(ribbon){
+    if(!hardware)return [];
+    bw=1.62; hw0=.76; s00=.42; s1=3.12;
+  }
+  if(hardware && st===5){
+    const n=Math.max(1,Math.floor(len/4.6+.15)), b=len/n, top=Math.max(H-.6,3);
+    const w=Math.min(1.3,b*.5-.22),out=[];
+    for(let i=0;i<n;i++){
+      if((front && i===Math.floor(n/2)) || h11(i*3.3+seed*11)>=.6)continue;
+      out.push({u:(i+.5)*b,y0:top-1.45,y1:top-.6,w,f:0});
+    }
+    return out;
+  }
   if (st === 4 && seed > .965) return [];
   let cv = 0; if (st === 4) { cv = seed < .10 ? 1 : seed < .20 ? 2 : seed < .30 ? 3 : seed < .38 ? 4 : seed < .50 ? 5 : seed < .65 ? 6 : 0; if (cv === 1 || cv === 4) return []; if (cv === 2 || cv === 3) { bw = 3.3; hw0 = 1.5; s00 = .92; s1 = 2.86; } else if (cv === 5) { bw = 3.4; hw0 = 1.66; s00 = 1; s1 = 2.5; } else if (cv === 6) { bw = 2.5; hw0 = .84; s00 = .62; s1 = 2.86; } }
-  if (!cv && (st < 2.5 || st === 4)) { bw *= .86 + .42 * h11(seed * 51); hw0 *= .82 + .38 * h11(seed * 53); }
+  if (!cv && !ribbon && (st < 2.5 || st === 4)) { bw *= .86 + .42 * h11(seed * 51); hw0 *= .82 + .38 * h11(seed * 53); }
   if (H) { const k = Math.min(3, Math.max(.6, st === 2 ? H / (g0 + (fl - 1) * fh) : H / (fl * fh))); fh *= k; g0 *= k; s00 *= k; s1 *= k; }
   const n = Math.max(1, Math.floor(len / bw + .15)), b = len / n, out = []; hw0 = Math.min(hw0, b * .5 - (cv === 5 ? .035 : .22)); if (hw0 < .2) return out;
   for (let f = 0; f < fl; f++) { if (st === 2 && f === 0 && front) continue; for (let ci = 0; ci < n; ci++) { let hw = hw0, s0 = s00, y1 = s1, door = false, blank = st < 1.5 && !front && h11(ci * 7.3 + seed * 31) >= .66; if (st < 1.5 && f === 0 && front && ci === Math.floor(n * .5 + seed * .9)) { door = true; hw = .55; s0 = .02; y1 = 2.15; blank = false; } if (st < 1.5 && !door) { const k = h11(ci * 5.7 + seed * 23); hw *= k > .55 ? 1 : .72; if (k < .18) { s0 = 1.45; hw = .4; } } if (cv === 6 && front && n > 4.5 && Math.abs((ci + .5) * b - len * .5) < b * 1.6) continue; if ((cv === 2 || cv === 3) && len < 13.5 && ci !== Math.floor(n * .5)) continue; if (cv === 5 && len < 9 && ci % 2) continue; if (blank) continue; const base = f ? g0 + (f - 1) * fh : 0; out.push({ u: (ci + .5) * b, y0: base + s0, y1: base + y1, w: hw, f, door }); } }
@@ -77,7 +92,7 @@ export class Trim {
         if (!front && !stair && b.f >= 2 && b.f <= 3 && st < 2 && Math.abs(b.fh - 2.9) < .16 && L > 6.2 && r() < .40) { const q = at(L / 2, 1.2), q1 = at(L / 2 - 2.6, 1.1), q2 = at(L / 2 + 3, 1.1); let ok = roadRoom(...at(L/2+.325, 0), ...N, 2.9, 1.2) >= 1.2 && roadD(...q) > .6 && Math.abs(heightAt(...q1) - y) < .7; for (const z of [q, q1, q2]) for (const e of W.cellOf(W.bg, ...z)) if (e !== b && polyD(e.p, ...z) < .2) ok = false; if (ok) { stair = true; const p = at(L / 2 - .4, .0); ST.add(p[0], y, p[1], ya, 1, 1, 1, cb); W.addSolid(...at(L / 2, .55), .6, 4, 'stair'); W.addSolid(...at(L / 2 - 1.4, .55), .5, 4, 'stair'); W.addSolid(...at(L / 2 + 1.4, .55), .5, 4, 'stair'); } } }
       if (st === 0 && r() < .42) { const t = r() * .4 + .3, u = r() * .3 + .3, x = (P[0][0] * (1 - t) + P[1][0] * t) * (1 - u) + (P[3 % n][0] * (1 - t) + P[2][0] * t) * u, z = (P[0][1] * (1 - t) + P[1][1] * t) * (1 - u) + (P[3 % n][1] * (1 - t) + P[2][1] * t) * u; if (n === 4 && polyD(P, x, z) < -.4) (r() < .5 ? CH : SP).add(x, y + H + .1, z, r() * 3, 1, 1, 1, cs); }
     }
-    for (const s of A) s.finish(); this.n = nw;
+    for (const s of A) s.finish(); this.n = nw; this.close=new FacadeParts(scene,openings);
   }
-  update(cam, fr) { for (const s of this.all) s.update(cam, fr); }
+  update(cam, fr) { this.close.update(cam,fr); for (const s of this.all) s.update(cam, fr); }
 }

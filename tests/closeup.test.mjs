@@ -1,0 +1,111 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { readFileSync } from 'node:fs';
+
+registerHooks({ resolve(id, context, next) {
+  if (id === 'three') id = new URL('../vendor/three/build/three.module.js', import.meta.url).href;
+  if (id.startsWith('three/addons/')) id = new URL('../vendor/three/examples/jsm/' + id.slice(13), import.meta.url).href;
+  return next(id, context);
+}});
+globalThis.self = globalThis;
+globalThis.document = {createElement: () => ({})};
+const T=await import('three');
+const { bodyKit,hubKit,joinParts,treadPattern,CloseTyres }=await import('../js/coachwork.js');
+const { TYPES,decodeModel }=await import('../js/cars.js');
+const models=JSON.parse(readFileSync(new URL('../data/cars.json',import.meta.url)));
+const tri=g=>g.index.count/3;
+function check(g){
+  const p=g.attributes.position;
+  for(const a of Object.values(g.attributes)){
+    assert.equal(a.count,p.count);
+    assert.ok(a.array.every(Number.isFinite));
+  }
+  assert.ok(g.index.array.every(i=>i<p.count));
+}
+test('close fittings preserve car data and double near geometry across all models',()=>{
+  const tread=treadPattern();
+  check(tread);
+  for(const [k,t] of Object.entries(TYPES)){
+    const m=models[k],wh=models['w_'+m.w];
+    const base=decodeModel(m.lod[0]),wheel=decodeModel(wh[0]);
+    const body=joinParts(base,bodyKit(k,{...t,belt:m.belt,wbz:m.wb,wr:m.wr})),rim=joinParts(wheel,hubKit(m.w));
+    check(body);check(rim);
+    const extra=(t.kind>1?2:0)*tri(decodeModel(wh[1]));
+    const before=tri(base)+4*tri(wheel)+extra,after=tri(body)+4*(tri(rim)+tri(tread))+extra;
+    console.log(k,before,after,(after/before).toFixed(2),tri(body)-tri(base));
+    assert.ok(after>=2*before);
+    assert.ok(body.attributes.aAo.normalized);
+    assert.equal(body.attributes.aAo.getX(base.attributes.position.count),1);
+    body.computeBoundingBox();base.computeBoundingBox();
+    assert.ok(body.boundingBox.max.z<=base.boundingBox.max.z+.04&&body.boundingBox.min.z>=base.boundingBox.min.z-.04);
+  }
+});
+test('tyre batch is bounded and rejects distant or invisible wheels',()=>{
+  const batch=new CloseTyres(new T.MeshBasicMaterial()),cam=new T.Vector3(),m=new T.Matrix4();
+  const fr={intersectsSphere:()=>true};
+  batch.put(m.makeTranslation(8,0,0),'bus',cam,fr,true);
+  batch.put(m.identity(),'city',cam,{intersectsSphere:()=>false},true);
+  assert.equal(batch.count,0);
+  for(let i=0;i<24;i++)batch.put(m.makeTranslation(6-i*.2,0,0),'suv',cam,fr,true);
+  assert.equal(batch.count,6);
+  assert.ok(batch.distance.slice(0,6).every(v=>v<=6));
+  assert.equal(batch.castShadow,false);
+});
+
+const {windowKit,shopKit,doorKit,apartmentWindows,planFacade,FacadeParts}=await import('../js/facadeParts.js');
+const { openings }=await import('../js/trim.js');
+const { W }=await import('../js/world.js');
+const building={i:9999,fn:[0,1],p:[[0,0],[9,0],[9,6],[0,6]],frs:[true,false,false,false],
+  t:2,sd:.4,f:2,h:7.2,y:2,g0:3.9,ten:[{i:0,s:.5,w:5,door:{offset:.73},t:{tk:1}}]};
+test('indexed window and door fittings have usable geometry',()=>{
+  const fittings=[windowKit(),shopKit(),doorKit(false),doorKit(true)];
+  for(const g of fittings)check(g);
+  console.log('window, storefront, home, shop door',fittings.map(tri));
+  const barredWindow=(4+9+3+6)*12;
+  assert.ok(tri(fittings[0])>=barredWindow);
+});
+test('tenant offsets, blocked walls and surveyed upper floors',()=>{
+  const plan=planFacade(building,openings,()=>false);
+  const door=plan.find(p=>p.kind==='entry');
+  assert.deepEqual([door.x,door.y,door.z,door.nx,door.nz],[5.73,2,0,0,1]);
+  assert.equal(plan.find(p=>p.kind==='shop').x,5);
+  assert.equal(planFacade(building,openings,()=>true).length,0);
+  assert.deepEqual(planFacade({...building,streetDetail:true},openings,()=>false).map(p=>p.kind),['shop','entry']);
+  assert.equal(planFacade({...building,t:1},openings,()=>false).filter(p=>p.kind==='home').length,1);
+});
+test('apartment stair bays follow storey spacing and blank end walls',()=>{
+  const a=apartmentWindows(21,8,22.4,.05);
+  assert.equal(a.length,40);
+  assert.equal(a.filter(w=>w.w===.62).length,16);
+  assert.ok(Math.abs(a[1].y0-a[0].y0-2.8)<1e-6);
+  assert.deepEqual(apartmentWindows(10,8,22.4,.05),[]);
+  assert.deepEqual(apartmentWindows(16.8,3,8.4,.05),[]);
+});
+test('facade rendering deduplicates cells, respects facing, distance and frustum',t=>{
+  const saved={near:W.near,cellOf:W.cellOf,lowq:W.lowq};
+  t.after(()=>Object.assign(W,saved));
+  W.near=(grid,x,z,cb)=>{cb(building);cb(building);};
+  W.cellOf=()=>[];
+  W.lowq=true;
+  const scene=new T.Scene(),parts=new FacadeParts(scene,openings);
+  function draw(z,visible=true){
+    parts.update({position:new T.Vector3(5,3,z)},{intersectsSphere:()=>visible});
+    return parts.meshes.entry.count;
+  }
+  assert.equal(draw(3),1);
+  assert.equal(draw(-3),0);
+  assert.equal(draw(19),0);
+  W.lowq=false;
+  assert.equal(draw(19),1);
+  assert.equal(draw(3,false),0);
+  assert.ok(scene.children.every(m=>!m.visible));
+});
+test('ribbon windows and warehouses leave storefronts and loading doors clear',()=>{
+  assert.equal(openings(2,.61,3,true,16.2,10.5).length,0);
+  const ribbon=openings(2,.61,3,true,16.2,10.5,true);
+  assert.equal(ribbon.length,20);
+  assert.ok(ribbon.every(p=>p.y0>3.9 && p.w<.61));
+  const warehouse=openings(5,.1,1,true,23,6,true);
+  assert.ok(warehouse.length && warehouse.every(p=>p.u!==11.5 && p.y0>3.9));
+});
