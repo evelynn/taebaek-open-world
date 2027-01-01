@@ -65,6 +65,13 @@ def check(browser, preset, url):
       el('x').click();
       if(!el('panel').hidden) return false;
       g.ui.show('map');
+      const m=g.ui.mv;
+      m.x=0;m.z=-1190;
+      g.ui.zoom(100);
+      const details=m.k===5.2 && !el('doorKey').hidden && el('mapScale').textContent==='10 m';
+      g.ui.zoom(.025);
+      const overview=m.k===.15 && el('doorKey').hidden;
+      if(!details || !overview)return false;
       dispatchEvent(new KeyboardEvent('keydown',{code:'Escape'}));
       return valid && el('panel').hidden;
     }""")

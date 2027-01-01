@@ -167,7 +167,7 @@ export function mapGestures(ui,canvas) {
     const after=measure();
     const box=canvas.getBoundingClientRect();
     const x=box.left+box.width/2,y=box.top+box.height/2;
-    const k=before.d>1 ? Math.min(2.4,Math.max(.15,m.k*after.d/before.d)) : m.k;
+    const k=before.d>1 ? Math.min(5.2,Math.max(.15,m.k*after.d/before.d)) : m.k;
     m.x+=(before.x-x)/m.k-(after.x-x)/k;
     m.z+=(before.y-y)/m.k-(after.y-y)/k;
     m.k=k;

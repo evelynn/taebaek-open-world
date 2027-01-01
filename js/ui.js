@@ -10,7 +10,7 @@ const $ = i => document.getElementById(i), el = (t, c, x) => { const e = documen
 const won = n => Math.round(n).toLocaleString('ko-KR');
 const SEASON = { spring: '봄', summer: '여름', autumn: '가을', winter: '겨울' }, WEATHER = { clear: '맑음', cloudy: '흐림', rain: '비', snow: '눈', fog: '안개' };
 export class UI {
-  constructor(g) { this.g = g; g.ui = this; this.open = null; this.q = []; this.bind(); this.mv = { x: 0, z: 0, k: .3, dpr: 1 }; }
+  constructor(g) { this.g = g; g.map.traffic=g.traffic; g.ui = this; this.open = null; this.q = []; this.bind(); this.mv = { x: 0, z: 0, k: .3, dpr: 1 }; }
   bind() {
     $('tabs').addEventListener('keydown',e=>{
       if(!['ArrowRight','ArrowLeft','Home','End'].includes(e.key)) return;
@@ -28,9 +28,15 @@ export class UI {
         this.fade(()=>this.g.fest.arrive(event));
       } else this.g.travel(...this.g.map.approach(p),event?.[4]); } }); $('clr').addEventListener('click', () => { this.g.map.clearWay(); this.drawBig(); }); }
   start() { document.body.dataset.mode = 'play'; $('title').hidden = true; $('hud').hidden = false; }
-  zoom(f, e) { const m = this.mv, r = $('big').getBoundingClientRect(), cx = e ? e.clientX - r.left - r.width / 2 : 0, cy = e ? e.clientY - r.top - r.height / 2 : 0, k = clamp(m.k * f, .15, 2.4); m.x += cx / m.k - cx / k; m.z += cy / m.k - cy / k; m.k = k; this.drawBig(); }
-  drawBig() { const c = $('big'), r = c.getBoundingClientRect(), d = Math.min(this.g.qk==='mobile'?1.3:2, devicePixelRatio || 1); if (!r.width) return; if (c.width !== Math.round(r.width * d) || c.height !== Math.round(r.height * d)) { c.width = Math.round(r.width * d); c.height = Math.round(r.height * d); } this.mv.dpr = d; const f = this.g.focus(); this.g.map.big(c, this.mv, { x: f.x, z: f.z, head: this.g.car ? this.g.car.yaw : this.g.pl.yaw, marks: [...(this.g.job ? [{ x: this.g.job.x, z: this.g.job.z, c: '#d06a22', t: '!' }] : []), ...this.g.story.marks(),...events[this.g.sky.season].map(([name,,x,z])=>({x,z,name,c:'#9d3542',t:'축'}))] }); }
-  pickMap(e) { const r = $('big').getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; let b = null, bd = 20; for (const [a, c, p] of this.g.map.hit || []) { const d = Math.hypot(a - x, c - y); if (d < bd) { bd = d; b = p; } } const wx = (x - r.width / 2) / this.mv.k + this.mv.x, wz = (y - r.height / 2) / this.mv.k + this.mv.z; this.pk = b || [0, '지도에서 고른 곳', wx, wz];
+  zoom(f, e) { const m = this.mv, r = $('big').getBoundingClientRect(), cx = e ? e.clientX - r.left - r.width / 2 : 0, cy = e ? e.clientY - r.top - r.height / 2 : 0, k = clamp(m.k * f, .15, 5.2); m.x += cx / m.k - cx / k; m.z += cy / m.k - cy / k; m.k = k; this.drawBig(); }
+  drawBig() { const c = $('big'), r = c.getBoundingClientRect(), d = Math.min(this.g.qk==='mobile'?1.3:2, devicePixelRatio || 1); if (!r.width) return; if (c.width !== Math.round(r.width * d) || c.height !== Math.round(r.height * d)) { c.width = Math.round(r.width * d); c.height = Math.round(r.height * d); } this.mv.dpr = d;
+    const metres=[10,20,50,100,200,500,1000].find(m=>m*this.mv.k>=44);
+    const scale=$('mapScale');
+    scale.style.width=metres*this.mv.k+'px';
+    scale.textContent=metres+' m';
+    $('doorKey').hidden=this.mv.k<1.45;
+    const f = this.g.focus(); this.g.map.big(c, this.mv, { x: f.x, z: f.z, head: this.g.car ? this.g.car.yaw : this.g.pl.yaw, marks: [...(this.g.job ? [{ x: this.g.job.x, z: this.g.job.z, c: '#d06a22', t: '!' }] : []), ...this.g.story.marks(),...events[this.g.sky.season].map(([name,,x,z])=>({x,z,name,c:'#9d3542',t:'축'}))] }); }
+  pickMap(e) { const r = $('big').getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; let b = null, bd = 20; for (const [a, c, p] of this.g.map.hit || []) { const d = Math.hypot(a - x, c - y); if (d < bd) { bd = d; b = p; } } const wx = (x - r.width / 2) / this.mv.k + this.mv.x, wz = (y - r.height / 2) / this.mv.k + this.mv.z; this.pk = b || this.g.map.entranceAt(wx,wz,this.mv.k) || [0, '지도에서 고른 곳', wx, wz];
     const preview = $('streetPreview');
     const street = this.pk[0] === 'streetView';
     const place = W.poi.includes(this.pk);

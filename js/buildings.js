@@ -20,6 +20,24 @@ vec3 roomCol(vec2 p,vec3 D,float bw,float fh,float id,float lit,out float lum){ 
   else if(ty<=tx){ c=D.y>0.?vec3(.62):mix(vec3(.30,.20,.12),vec3(.38,.36,.33),step(.5,r)); if(D.y>0.){ float l=smoothstep(.55,.35,length(vec2(h.x,h.z+dep*.45))); c+=l*2.5*lit; } }
   lum=1.; return c*(.35+.65*exp(-(-h.z)*.32)); }
 uniform sampler2D uTen;
+// Condensation and small rivulets on vertical glazing. Work in metres so
+// the same runoff continues down a tall pane as the camera changes LOD.
+void paneFilm(vec2 uv,float pixel,float mask,vec3 tangent,inout vec3 tint,inout vec3 normalW,inout float rough){
+  if(uRain<.035 || mask<.04 || pixel>.038)return;
+  vec2 q=uv*vec2(21.,3.6);
+  float lane=h11(floor(q.x)+.29);
+  q.y+=uTime*(.26+lane*.63)+lane*8.;
+  vec2 drop=fract(q)-.5;
+  drop.x+=.28*(lane-.5)+.046*sin(uv.y*24.+lane*50.);
+  float film=uRain*mask*(1.-smoothstep(.008,.038,pixel))*smoothstep(.25,.85,lane);
+  float run=(1.-smoothstep(.02,.13,abs(drop.x)))*smoothstep(-.33,-.25,drop.y)*(1.-smoothstep(-.25,.48,drop.y));
+  drop.y=(drop.y+.26)*3.7;
+  float lens=(1.-smoothstep(.05,.21,length(drop)));
+  normalW=normalize(normalW+film*(tangent*drop.x*(run+1.5*lens)+vec3(0.,drop.y*lens,0.)));
+  rough=mix(rough,.058,film*run);
+  tint+=vec3(.13,.15,.17)*film*(.18*run+lens);
+}
+
 void facade(inout vec3 dc,inout float ro,inout float me,inout vec3 nw,inout vec3 em){
   float st=vS.x,seed=vS.y,fl=floor(vS.z+.004),ag=fract(vS.z+.004)/.98,fr=vS.w; vec2 p=vU.xy; float len=vU.z,H=vU.w; float pw=max(length(vec2(length(dFdx(p.xy)),length(dFdy(p.xy))))*.7,.0008); vec3 V=normalize(cameraPosition-vWP); vec3 base=dc;
   float dst=distance(vWP,cameraPosition);
@@ -133,6 +151,20 @@ if(st>22.5){ float s=step(.5,fract(p.x/.62)); dc=mix(base,vec3(.60,.58,.53),s*st
   ro=mix(ro,.21+.24*porous,damp*.72);
   float efflorescence=capillary*age*porous*(1.-uWet)*smoothstep(.57,.78,nB.g*.55+run*.45);
   dc=mix(dc,vec3(.47,.46,.41),efflorescence*.24*md);
+  // Recessed expansion joints and sill caps break up large blank elevations.
+  if(body && pw<.095 && len>2.5){
+    float close=1.-smoothstep(.024,.095,pw);
+    float edge=min(p.x,len-p.x);
+    float side=1.-smoothstep(.024,.09+pw,abs(edge-.12));
+    float bed=fy-.125;
+    float course=1.-smoothstep(.007,.027+pw,abs(bed));
+    float trim=close*max(.52*side,course*step(1.,f));
+    dc*=1.-trim*.35;
+    nw=normalize(nw+vec3(0.,sign(bed)*course*step(1.,f)*close*.24,0.));
+    float baseRail=(1.-smoothstep(.01,.032+pw,abs(p.y-.21)))*close;
+    dc=mix(dc,vec3(.17,.155,.13)*(.86+.25*nB.g),.63*baseRail);
+    ro=mix(ro,.45,baseRail*.63);
+  }
   if(!body){ return; }
   float lat=.5+.5*uNight; float ck_=st>3.5&&st<4.5&&h11(id*7.9)<.6?h11(floor(ci*.25)+f*7.1+seed*97.):h11(id*11.3); /* ceiling lamps in Korean homes are mostly cool white, bedside and older ones warm; a television flickers blue */ vec3 warm=ck_<.34?vec3(.92,.96,1.):ck_<.60?vec3(1.,.93,.80):ck_<.78?vec3(1.,.80,.56):ck_<.92?vec3(1.,.66,.36):vec3(.42,.58,1.)*(.62+.38*sin(uTime*2.3+id)*sin(uTime*5.1+id*3.)); float lv_=exp2((h11(id*17.31+3.7)-.76)*(st>3.5&&st<4.5?3.6:4.6))*(ck_>.92?.4:1.);
   float on=step(1.-lp,h11(id*2.31+.17))*smoothstep(.12+.5*h11(id*9.),.45+.5*h11(id*9.),uNight*1.3);
@@ -156,6 +188,7 @@ if(st>22.5){ float s=step(.5,fract(p.x/.62)); dc=mix(base,vec3(.60,.58,.53),s*st
     ro+=residue*.12;
     dc+=vec3(.014,.016,.015)*residue;
     gSpec*=1.-residue*.52;
+    paneFilm(p,pw,in_*gz,T,dc,nw,ro);
      me=mix(me,.35*(1.-gz)*step(kk,.5),in_); em+=in_*gz*rm*(1.-.5*max(vin,fz))*mix(.15,open>.5?.52:0.,uNight);
     return; }
   if(st>4.5&&st<5.5&&fr>.5&&abs(ci-floor(n*.5))<.5){ float g=bx(vec2(x,fy),vec2(0.,1.9),vec2(min(1.8,b*.42),1.9)); float in_=aa(-g,pw); float r=fract(fy/.16); dc=mix(dc,vec3(.40,.42,.44)*(.7+.4*r*md),in_); if(g>-.0) return; return; }
@@ -168,6 +201,21 @@ if(st>22.5){ float s=step(.5,fract(p.x/.62)); dc=mix(base,vec3(.60,.58,.53),s*st
   if(blank>.5) return;
   // ---- window with real reveal depth
   vec2 q=vec2(x,fy),c=vec2(0.,(s0+s1)*.5),h=vec2(hw,(s1-s0)*.5); float w=pw*.75; float g=bx(q,c,h); float in_=aa(-g,w);
+  // Paired aluminium channels: outer shadow, sun-facing bevel and gasket.
+  if(!dr && g>-.015 && g<.17 && pw<.08) {
+    float close=1.-smoothstep(.028,.08,pw);
+    float casing=aa(.034-abs(g-.036),w)*close;
+    float bead=aa(.009-abs(g-.063),w)*close;
+    float contact=aa(.014-abs(g-.008),w)*close;
+    float ledge=aa(.055-abs(q.y-s0+.115),w)*aa(hw+.1-abs(x),w);
+    dc*=1.-.38*ledge*close;
+    vec3 alloy=mix(vec3(.095,.106,.112),vec3(.47,.45,.42),step(.5,h11(seed*32.)));
+    dc=mix(dc,alloy*(.78+.36*nB.g),casing);
+    dc=dc*(1.-.73*contact)+vec3(.14)*bead;
+    me=mix(me,.56,casing);ro=mix(ro,.32,casing);
+    vec3 outDir=abs(q.x)-h.x>abs(q.y-c.y)-h.y ? T*sign(q.x):vec3(0.,sign(q.y-c.y),0.);
+    nw=normalize(nw+outDir*(bead-contact)*.47);
+  }
   if(in_>.001){ float dep=st>2.5&&st<3.5?.10:.16; vec2 q2=q+D.xy/(-D.z)*dep; float g2=bx(q2,c,h); float glz=mix(1.,aa(-g2,w),md); 
     float fw=st<2.5?.055:.045; float fm=aa(fw+g2,w); float mu=aa(.030-abs(q2.x),w); if(st>2.5&&st<3.5) mu=max(aa(.028-abs(abs(q2.x)-hw*.5),w),mu); if(st>1.5&&st<2.5) mu=max(mu,aa(.03-abs(q2.y-s1+.55),w)); if(cv>1.5&&cv<3.5) mu=max(mu,max(aa(.024-abs(abs(q2.x)-hw*.5),w),aa(.024-abs(q2.y-s1+.62),w))); if(cv>4.5&&cv<5.5) mu=max(mu,aa(.024-abs(abs(q2.x)-hw*.5),w)); if(cv>.5&&cv<1.5) mu=max(mu,aa(.03-abs(abs(q2.x)-hw*.5),w)); if(cv>3.5&&cv<4.5&&hw<1.) mu=aa(.022-abs(q2.y-s0-1.7),w); fm=max(fm,mu); 
     vec3 fcol=st>1.5&&st<2.5&&seed>.4?vec3(.13,.13,.14):vec3(.74,.75,.76); if(st<1.5&&seed<.3) fcol=${glc('#6b4a30')}; if(cv>3.5&&cv<4.5) fcol=vec3(.50,.52,.53); else if(cv>5.5) fcol=vec3(.16,.16,.17); if(cv<.5&&st<2.5){ float ow=h11(id*13.7+seed*5.); fcol=ow<.07?vec3(.10,.10,.11):ow<.12?${glc('#6b4a30')}:ow<.17?vec3(.62,.60,.55):fcol; }
@@ -185,6 +233,7 @@ if(st>22.5){ float s=step(.5,fract(p.x/.62)); dc=mix(base,vec3(.60,.58,.53),s*st
     ro+=rimDust*(.034+.082*nB.a);
     gSpec*=1.-rimDust*.34;
      { float pnl=step(0.,q2.x); vec2 wv=vec2(sin(q2.x*2.3+id*41.+q2.y*.7),sin(q2.y*1.7+id*23.+q2.x*.9)); nw=normalize(mix(nw,N+T*((h11(id+pnl*3.1)-.5)*.022+wv.x*.007)+vec3(0.,(h11(id*2.+pnl*5.7)-.5)*.018+wv.y*.006,0.),step(.5,gm))); } { float up_=sat((q2.y-s0)/max(s1-s0,.1)); float sd_=h11(id*23.1); float fall=mix(1.,.12+.88*smoothstep(-1.1,.9,q2.x/hw*(sd_>.75?1.:-1.)),step(.5,sd_)*.8)*mix(mix(.72,1.12,up_),mix(.50,1.,up_)*(1.-.35*smoothstep(.2,1.,abs(q2.x)/hw)),cw); em+=gm*on*warm*lv_*(mix(rm,cc*cc*1.35,cw)*.95+.02)*mix(1.15,.72,cw)*fall*step(.01,uNight)*fd+in_*(1.-fd)*on*warm*lv_*mix(.30,.16,cw); }
+    paneFilm(p,pw,gm,T,dc,nw,ro);
   } else { // sill, drip shadow and apartment rail
     float sl=aa(.05-abs(q.y-s0+.045),w)*aa(hw+.09-abs(q.x),w); dc=mix(dc,mix(dc,vec3(.55,.54,.52),.75),sl*md); float dp=smoothstep(1.0,.0,s0-.09-q.y)*step(q.y,s0-.09)*smoothstep(hw+.12,hw-.1,abs(q.x)); float hw_=h11(id*6.7+.3); float dn=texture2D(uNoise,vec2(p.x*1.15+id*3.,p.y*.045+seed)).a*.6+texture2D(uNoise,vec2(p.x*3.7,p.y*.05+id)).r*.4+smoothstep(.16,.0,abs(abs(q.x)-hw-.03))*.16; dc*=mix(vec3(1.),vec3(.56,.55,.51),dp*smoothstep(.46,.78,dn)*mix(.10,.95,smoothstep(.55,.75,hw_))); }
 }`;
@@ -282,7 +331,20 @@ export class Buildings {
   *finish() { this.atlas.paint([...this.chunks.values()].map(c => c.s.d.uv)); this.tenT.needsUpdate = true; this.signs.finish(); this.meshes = []; yield; for (const c of this.chunks.values()) { yield; if (c.f.n) { const m = new THREE.Mesh(tight(c.f.build()), this.mat); m.castShadow = m.receiveShadow = true; m.layers.enable(2); m.matrixAutoUpdate = false; this.scene.add(m); this.meshes.push(m); } if (c.s.n) { const m = new THREE.Mesh(c.s.build(), this.signMat); m.castShadow = true; m.receiveShadow = true; m.matrixAutoUpdate = false; this.scene.add(m); } } this.chunks.clear(); for (const k in this.props) this.props[k].finish(); }
   chunkAt(x, z) { const k = Math.floor(x / this.CS) + ',' + Math.floor(z / this.CS); let c = this.chunks.get(k); if (!c) this.chunks.set(k, c = { f: new Geo({ position: 3, normal: 3, color: 3, aU: 4, aS: 4 }), s: new Geo() }); return c; }
   tankS(sc) { const g = new Geo(); g.tube([0, .25, 0], [0, 1.45, 0], .72, .72, 16); g.tube([0, 1.45, 0], [0, 1.72, 0], .72, .22, 16); g.tube([0, 1.72, 0], [0, 1.80, 0], .22, .2, 10, true); for (let y = .4; y < 1.4; y += .32) g.tube([0, y, 0], [0, y + .05, 0], .745, .745, 16); g.box(0, .12, 0, .7, .13, .7); return new Scatter(sc, [[g.build(), std({ roughness: .5 }, { key: 'std' })]], { far: 420, colors: true, name: 'tank' }); }
-  acS(sc) { const g = new Geo(), d = new Geo(); g.box(0, .32, 0, .42, .30, .15); g.box(-.3, .01, 0, .03, .02, .2); g.box(.3, .01, 0, .03, .02, .2); d.tube([-.08, .32, .151], [-.08, .32, .158], .235, .235, 18, true); for (let i = 0; i < 5; i++) d.box(.29, .16 + i * .08, .152, .08, .012, .004); g.path([[.40, .42, .02], [.50, .44, -.02], [.53, .62, -.08], [.53, 1.32, -.12], [.50, 1.42, -.20]], [.030, .030, .030, .030, .030], 7); d.path([[.38, .16, .0], [.46, .10, -.05], [.47, -.35, -.10], [.44, -.8, -.12]], [.010, .010, .010, .010], 5); return new Scatter(sc, [[g.build(), std({ color: 0xd4d3cc, roughness: .55 }, { key: 'std' })], [d.build(), std({ color: 0x2b2c2e, roughness: .6 }, { key: 'std' }), true]], { far: 170, name: 'ac' }); }
+  acS(sc) {
+    const g = new Geo(), d = new Geo();
+    // Raised grille, fan hub, corner screws and cooling slots share the
+    // two existing instanced materials on every nearby condenser.
+    for(let i=-4;i<=4;i++){
+      const x=i*.047, y=Math.sqrt(.232*.232-x*x);
+      g.box(-.08+x,.32,.167,.0036,y,.004);
+      g.box(-.08,.32+x,.171,y,.0036,.0036);
+    }
+    g.tube([-.08,.32,.16],[-.08,.32,.182],.046,.039,12,true);
+    for(const x of [-.387,.387])for(const y of [.061,.579])
+      d.tube([x,y,.149],[x,y,.16],.012,.01,6,true);
+    for(let i=0;i<8;i++) d.box(.421,.116+i*.056,-.014,.002,.009,.093);
+     g.box(0, .32, 0, .42, .30, .15); g.box(-.3, .01, 0, .03, .02, .2); g.box(.3, .01, 0, .03, .02, .2); d.tube([-.08, .32, .151], [-.08, .32, .158], .235, .235, 18, true); for (let i = 0; i < 5; i++) d.box(.29, .16 + i * .08, .152, .08, .012, .004); g.path([[.40, .42, .02], [.50, .44, -.02], [.53, .62, -.08], [.53, 1.32, -.12], [.50, 1.42, -.20]], [.030, .030, .030, .030, .030], 7); d.path([[.38, .16, .0], [.46, .10, -.05], [.47, -.35, -.10], [.44, -.8, -.12]], [.010, .010, .010, .010], 5); return new Scatter(sc, [[g.build(), std({ color: 0xd4d3cc, roughness: .55 }, { key: 'std' })], [d.build(), std({ color: 0x2b2c2e, roughness: .6 }, { key: 'std' }), true]], { far: 170, name: 'ac' }); }
   ventS(sc) { const g = new Geo(); g.tube([0, 0, 0], [0, .55, 0], .13, .13, 8); g.tube([0, .55, 0], [0, .72, 0], .22, .14, 10, true); g.tube([.5, 0, .2], [.5, 3.2, .2], .02, .012, 5); g.box(.5, 2.9, .2, .5, .01, .01); g.box(.5, 2.5, .2, .35, .01, .01); return new Scatter(sc, [[g.build(), std({ color: 0x8a8c8d, roughness: .45, metalness: .6 }, { key: 'std' })]], { far: 160, name: 'vent' }); }
   /** walls, parapet and flat roof over any footprint */
   prism(c, P, y0, floorY, H, st, seed, fl, tint, roof, fronts, o = {}) { if (this.cb && !this.cb.wc && tint) { this.cb.wc = tint.isColor ? tint.getHex() : tint; if (roof) this.cb.rc = roof.isColor ? roof.getHex() : roof; }

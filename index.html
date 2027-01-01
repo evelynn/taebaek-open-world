@@ -15,9 +15,11 @@
 #c{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none;touch-action:none;transition:opacity .9s}body[data-wait]{background:linear-gradient(#7fa6c4,#cfd8d6 56%,#7c8a66 56.4%,#3a4530)}body[data-wait] #c{opacity:0}#wait{display:none}body[data-wait] #wait{display:block;position:fixed;right:clamp(16px,3vw,40px);bottom:clamp(16px,3vw,36px);z-index:21;margin:0;padding:8px 14px;border-radius:4px;background:rgba(20,16,10,.62);color:#fff;font-weight:700;font-size:15px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
-<meta name="taebaek-build" content="v1.6.0">
+<meta name="taebaek-build" content="v1.7.0">
 <script type="importmap">{
   "imports": {
+    "./js/wheelSpray.js": "./js/wheelSpray.js?v=5163ba6a1b",
+    "./js/trim.js": "./js/trim.js?v=ecbad8db1c",
     "./js/traversal.js": "./js/traversal.js?v=8f6234fe91",
     "./js/obstacles.js": "./js/obstacles.js?v=6bfe102f32",
     "./js/hikerWardrobe.js": "./js/hikerWardrobe.js?v=8e4e3a3b03",
@@ -28,7 +30,7 @@
     "./js/clutter.js": "./js/clutter.js?v=9bc238e665",
     "./js/streetHardware.js": "./js/streetHardware.js?v=8d102d1f16",
     "./js/bends.js": "./js/bends.js?v=15bb00d4f6",
-    "./js/weatherParticles.js": "./js/weatherParticles.js?v=af6faf2387",
+    "./js/weatherParticles.js": "./js/weatherParticles.js?v=a6ff8a1b9b",
     "./js/models.js": "./js/models.js?v=086b37dbe4",
     "./js/saves.js": "./js/saves.js?v=28b2ee4b18",
     "./js/diagnostics.js": "./js/diagnostics.js?v=35a770d257",
@@ -39,7 +41,7 @@
     "./js/photoTrips.js": "./js/photoTrips.js?v=b52a5e4495",
     "three": "./vendor/three/build/three.module.js",
     "three/addons/": "./vendor/three/examples/jsm/",
-    "./js/buildings.js": "./js/buildings.js?v=ea89ffb143",
+    "./js/buildings.js": "./js/buildings.js?v=081e0269e5",
     "./js/grounds.js": "./js/grounds.js?v=a5c010d572",
     "./js/highland.js": "./js/highland.js?v=e8923a7c18",
     "./js/infra.js": "./js/infra.js?v=037d6ee3bc",
@@ -47,13 +49,13 @@
     "./js/landmarks.js": "./js/landmarks.js?v=08c838255f",
     "./js/mapCorrections.js": "./js/mapCorrections.js?v=2f21b609a9",
     "./js/namedPlaces.js": "./js/namedPlaces.js?v=a9490f8238",
-    "./js/roadview.js": "./js/roadview.js?v=8fd7eb3056",
+    "./js/roadview.js": "./js/roadview.js?v=97b4403540",
     "./js/schools.js": "./js/schools.js?v=2f34140b6f",
     "./js/station_yard.js": "./js/station_yard.js?v=06c883d30b",
     "./js/terrain.js": "./js/terrain.js?v=e783c964bd",
     "./js/vehicles.js": "./js/vehicles.js?v=0e91f937c4",
     "./js/people_gait.js": "./js/people_gait.js?v=888650bf6d",
-    "./js/air.js": "./js/air.js?v=6e59e9d80a",
+    "./js/air.js": "./js/air.js?v=85ae4cdc98",
     "./js/physics.js": "./js/physics.js?v=e5014ba34f",
     "./js/guidance.js": "./js/guidance.js?v=6f99d1319b",
     "./js/traces.js": "./js/traces.js?v=0d8773228e",
@@ -61,7 +63,7 @@
     "./js/lights.js": "./js/lights.js?v=42a62eb024",
     "./js/core.js": "./js/core.js?v=cbc491c556",
     "./js/mirror.js": "./js/mirror.js?v=dda39eb390",
-    "./js/cars.js": "./js/cars.js?v=d2665ffe7a",
+    "./js/cars.js": "./js/cars.js?v=c34b08d646",
     "./js/reflections.js": "./js/reflections.js?v=fa0b1eb61c",
     "./js/world.js": "./js/world.js?v=1f7c768954",
     "./js/survey.js": "./js/survey.js?v=d57c802fe7",
@@ -72,11 +74,11 @@
     "./js/heroes.js": "./js/heroes.js?v=028bee2952",
     "./js/people.js": "./js/people.js?v=87df0eade8",
     "./js/people_wear.js": "./js/people_wear.js?v=b546f4f0cb",
-    "./js/ui.js": "./js/ui.js?v=a1ec158cfe",
-    "./js/mobile.js": "./js/mobile.js?v=b9542ac1ca",
+    "./js/ui.js": "./js/ui.js?v=5cfbad3b70",
+    "./js/mobile.js": "./js/mobile.js?v=34ab0f5190",
     "./js/game.js": "./js/game.js?v=9c10c8fa13",
     "./js/render.js": "./js/render.js?v=394455ed45",
-    "./js/map.js": "./js/map.js?v=b2537cf9ac",
+    "./js/map.js": "./js/map.js?v=fb780ef9a3",
     "./js/rooms.js": "./js/rooms.js?v=ae99dcfb0b",
     "./js/trees.js": "./js/trees.js?v=a35276399f",
     "./js/lost.js": "./js/lost.js?v=6dd0a40037"
@@ -117,7 +119,7 @@
     <button id="fest-toggle" aria-controls="fest-list" aria-expanded="false">계절 축제</button>
     <div id="fest-list" aria-label="계절 축제" hidden></div>
   </div>
-  <footer><details id="attribution"><summary>지도 및 제작 정보</summary><small>태백 오픈월드 v1.6.0 · 지도 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap 기여자</a> · 건물 국토교통부 GIS건물통합정보, © <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a>(ODbL) · 상호 소상공인시장진흥공단 상가(상권)정보 · 위성 <a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless</a> by EOX IT Services GmbH · 지형 Terrain Tiles · 헤드폰을 끼면 더 좋습니다</small></details>
+  <footer><details id="attribution"><summary>지도 및 제작 정보</summary><small>태백 오픈월드 v1.7.0 · 지도 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap 기여자</a> · 건물 국토교통부 GIS건물통합정보, © <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a>(ODbL) · 상호 소상공인시장진흥공단 상가(상권)정보 · 위성 <a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless</a> by EOX IT Services GmbH · 지형 Terrain Tiles · 헤드폰을 끼면 더 좋습니다</small></details>
     <div class="locator"><i></i> 강원특별자치도 태백시 <span>37°10′ N　128°59′ E</span></div>
   </footer>
   <section id="panorama" aria-label="풍경 감상" hidden>
@@ -173,6 +175,11 @@
 .lamps{display:flex;flex-wrap:wrap;gap:7px}.lamps i{width:20px;height:26px;border-radius:5px 5px 7px 7px;background:#e6dcc6;box-shadow:inset 0 0 0 1.5px var(--line)}.lamps i.got{background:#f5b63c;box-shadow:0 0 10px #f5b63c}
 .keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px 22px;margin:0}.keys div{display:flex;gap:12px;align-items:center}.keys dt{flex:none;min-width:70px;font-weight:700}.keys dd{margin:0;color:var(--mute)}
 .slot{display:grid;grid-template-columns:112px 1fr auto;gap:14px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}.slot.auto{grid-template-columns:1fr auto}.slot b,.slot span{display:block}.slot span{color:var(--mute);font-size:14px}.slot .pic{width:112px;height:63px;border-radius:4px;overflow:hidden;background:rgba(90,74,50,.16)}.slot .pic img{width:100%;height:100%;object-fit:cover;display:block}.acts2{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}.acts2 .btn{padding:9px 13px}.btn.alt{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--line)}.code{width:100%;margin-top:12px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;color:var(--ink);background:rgba(255,255,255,.5);border:1px solid var(--line);border-radius:4px;padding:10px;resize:vertical;word-break:break-all}@media(max-width:640px){.slot{grid-template-columns:84px 1fr}.slot .pic{width:84px;height:48px}.slot .acts2{grid-column:1/-1;justify-content:flex-start}}.chips{display:flex;flex-wrap:wrap;gap:8px}.chip{border:1.5px solid var(--line);background:none;border-radius:4px;padding:9px 18px;min-height:44px;font-weight:700}.chip[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--paper)}.range{display:grid;grid-template-columns:1fr auto;gap:2px 12px;margin-top:20px;font-weight:700;max-width:520px}.range input{grid-column:1/-1;width:100%;height:32px;accent-color:var(--red)}output{font-variant-numeric:tabular-nums;color:var(--mute)}
+#mapKey{position:absolute;top:14px;left:14px;display:flex;gap:12px;align-items:center;pointer-events:none;background:#fffaf0ed;padding:7px 10px 9px;border-radius:5px;color:#453c31;font-size:12px;box-shadow:0 1px 6px #29201627}
+#mapScale{display:block;white-space:nowrap;text-align:center;font-weight:700;line-height:16px;border-bottom:2px solid;position:relative}
+#mapScale:before,#mapScale:after{content:'';position:absolute;bottom:-1px;width:2px;height:6px;background:currentColor}
+#mapScale:before{left:0}#mapScale:after{right:0}
+#doorKey:before{content:'';display:inline-block;background:#784930;border-radius:50%;width:7px;height:7px;margin-right:4px}
 #mapw{flex:1;position:relative;min-height:0}#big{width:100%;height:100%;display:block;touch-action:none;cursor:grab}.mz{position:absolute;right:14px;top:14px;display:grid;gap:6px}.mz button{width:46px;height:46px;border:0;background:var(--paper);border-radius:4px;font-weight:900;font-size:20px;box-shadow:0 2px 8px rgba(0,0,0,.25)}.mz #clr{font-size:13px;line-height:1.35;padding:0 4px;word-break:keep-all}#streetPreview{position:relative;display:block;width:clamp(120px,20vw,220px);aspect-ratio:16/9;border-radius:4px;overflow:hidden;color:#fff}#streetPreview img{display:block;width:100%;height:100%;object-fit:cover}#streetPreview span{position:absolute;left:0;bottom:0;background:#143f3dea;font-size:12px;padding:3px 8px;border-radius:0 4px 0 0}#pick{position:absolute;left:14px;bottom:14px;background:var(--paper);border-radius:4px;padding:14px 18px;box-shadow:0 6px 22px rgba(0,0,0,.3);display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;max-width:calc(100% - 28px)}#pname{font-weight:900;display:block}#pdist{color:var(--mute);font-size:14px}.att{position:absolute;right:10px;bottom:8px;font-size:13px;background:rgba(247,242,230,.85);padding:1px 7px}
 </style>
 <div id="panel" role="dialog" aria-modal="true" aria-label="메뉴" hidden><div class="sheet"><div class="bar2">
@@ -183,7 +190,7 @@
     <button data-tab="biz" role="tab">차고·가게</button><button data-tab="time" role="tab">시간·날씨</button>
     <button data-tab="save" role="tab">저장</button><button data-tab="set" role="tab">설정</button>
   </div>
-</div><p id="note" role="status" hidden></p><div id="body"></div><div id="mapw" hidden><canvas id="big"></canvas><div class="mz"><button id="zin" aria-label="확대">＋</button><button id="zout" aria-label="축소">－</button><button id="clr">길 지우기</button></div><div id="pick" hidden><a id="streetPreview" hidden target="_blank" rel="noopener"><img alt=""><span>거리 비교 ↗</span></a><div><span id="pname"></span><span id="pdist"></span></div><button class="btn" id="go">길 안내</button><button class="btn" id="fly">바로 이동</button></div><div class="att">© OpenStreetMap 기여자 · Overture Maps</div></div></div></div>
+</div><p id="note" role="status" hidden></p><div id="body"></div><div id="mapw" hidden><canvas id="big"></canvas><div id="mapKey"><span id="mapScale"></span><span id="doorKey" hidden>출입구</span></div><div class="mz"><button id="zin" aria-label="확대">＋</button><button id="zout" aria-label="축소">－</button><button id="clr">길 지우기</button></div><div id="pick" hidden><a id="streetPreview" hidden target="_blank" rel="noopener"><img alt=""><span>거리 비교 ↗</span></a><div><span id="pname"></span><span id="pdist"></span></div><button class="btn" id="go">길 안내</button><button class="btn" id="fly">바로 이동</button></div><div class="att">© OpenStreetMap 기여자 · Overture Maps</div></div></div></div>
 <style>
 #dlg{position:fixed;left:0;right:0;bottom:0;z-index:16;padding:22px max(24px,calc(50vw - 400px)) 34px;min-height:172px;background:rgba(20,16,11,.95);color:#fff;cursor:pointer}#dlg b{display:block;font:900 24px/1.2 "Black Han Sans","Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#ffd98a}#dlg p{margin:8px 0 14px;font-size:19px;font-weight:600;text-wrap:pretty;max-width:56ch}#db{display:flex;gap:10px;align-items:center;font-weight:700;font-size:15px}#db .btn{background:var(--paper);color:var(--ink)}#db .btn.alt{background:transparent;color:#fff;box-shadow:inset 0 0 0 1.5px rgba(247,242,230,.6)}
 body[data-cine]::before{content:"";position:fixed;inset:0 0 auto;height:9vh;background:rgba(20,16,11,.95);z-index:15}body[data-cine] #hud>:not(#toasts){opacity:0}body[data-cine] #touch{display:none}

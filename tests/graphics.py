@@ -40,6 +40,19 @@ WEATHER = '''async mode=>{
    sky.impacts.update(cam.position,{rain:1,snowfall:0},3200,()=>0);
    sky.precip.update({rain:1,snowfall:0},3200);
  }
+ if(mode==='snow'){
+   cam.position.set(0,1.65,1);cam.lookAt(0,1.2,-3);
+   sky.precip.update({rain:0,snowfall:1},16384);
+ }
+ if(mode==='tyres'){
+   const {WheelSpray}=await import('./js/wheelSpray.js');
+   const spray=new WheelSpray();
+   G.uWet.value=1;
+   cam.position.set(0,.68,-5);cam.lookAt(0,.21,-1.2);
+   s.add(spray);
+   spray.update([{sp:16,id:.4,gy:0,x:0,y:0,z:0,p:new T.Vector3(),q:new T.Quaternion(),
+     yaw:0,T:{tr:1.6,wbz:[1.4,-1.3]}}],cam.position);
+ }
  if(mode==='lamp') {
    const {std}=await import('./js/core.js');
    const plane=new T.PlaneGeometry(16,10);plane.rotateX(-Math.PI/2);
@@ -103,6 +116,8 @@ def check(browser, url, mode):
         if mode == "lamp":
             r, g, b = result["center"]
             assert 255 > r > g > b > 0
+        if mode in ("snow","tyres"):
+            assert result["calls"] == 2
         if mode == "spray":
             assert result["calls"] == 3
     page.close()
@@ -114,7 +129,7 @@ if __name__ == "__main__":
         with sync_playwright() as pw:
             browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM"),
                 args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
-            for mode in ["sky", "water", "lamp", "spray", "fog", "mobile", "mid"]:
+            for mode in ["sky", "water", "lamp", "spray", "snow", "tyres", "fog", "mobile", "mid"]:
                 check(browser, f"http://127.0.0.1:{server.server_port}/", mode)
             browser.close()
         server.shutdown()

@@ -30,6 +30,21 @@ export class MapUI {
     }
     return this.destination(pin);
   }
+  entranceAt(x,z,scale) {
+    if(scale<1.45)return null;
+    let chosen,nearest=Infinity;
+    for(const b of W.cellOf(W.bg,x,z)){
+      if(!b.door || b.extra || b.retired)continue;
+      const dist=Math.hypot(b.door[0]-x,b.door[1]-z)*scale;
+      if(dist>=nearest || (dist>6 && polyD(b.p,x,z)>0))continue;
+      nearest=dist;
+      chosen=b;
+    }
+    if(!chosen)return null;
+    const title=chosen.n || chosen.ten?.find(t=>!t.rep)?.t?.n || ['주택','주거 건물','상가','공동주택','공공시설','산업 시설'][chosen.t] || '건물';
+    const floors=chosen.f>0?' · '+chosen.f+'층':'';
+    return ['entrance',title+floors+' · 출입구',chosen.door[0],chosen.door[1]];
+  }
   setPin(pin) {
     this.setWay(...this.destination(pin),pin[1]);
     if (W.poi.includes(pin) && walks.has(pin[1])) {
@@ -122,15 +137,127 @@ export class MapUI {
     // graph for routing
     this.adj = W.nodes.map(() => []); [...W.roads, ...W.over].forEach(r => { let c = r.len * (r.maj ? 1 : 1.55); if (!r.maj && !r.dk) sc: for (let d = 1; d < r.len; d += 1.5) { const q = W.polyAt(r, d); for (const b of W.cellOf(W.bg, q[0], q[1])) { const e = b.bb; if (q[0] > e[0] && q[0] < e[2] && q[1] > e[1] && q[1] < e[3] && polyD(b.p, q[0], q[1]) < -.4) { c = c * 3 + 150; break sc; } } } /* the survey has a house standing in it: a last resort */ this.adj[r.a].push([r.b, c, r, 1]); this.adj[r.b].push([r.a, c, r, -1]); });
   }
-  layers(x,buildings,roads,mini=false) {
+  // Draw in overview units so relief, entrances and markings remain locked
+  // to their original map coordinates throughout zoom and pinch gestures.
+  footprints(ctx,buildings,mini,scale) {
+    const {X,Z,s:S}=this, detail=scale>1.25, pixel=S/scale;
+    const fills=mini?['#41515a','#4c6068','#645954','#545d6a','#465f69','#535c62']:
+      ['#d7c3aa','#e1cdb3','#dbac8f','#cbb9aa','#a2c0c0','#b2b9be'];
+    ctx.save();
+    ctx.lineJoin='round';
+    for(const b of buildings){
+      if(b.extra || b.retired)continue;
+      ctx.beginPath();
+      for(let i=0;i<b.p.length;i++){
+        const [x,z]=b.p[i];
+        if(i)ctx.lineTo(X(x),Z(z));else ctx.moveTo(X(x),Z(z));
+      }
+      ctx.closePath();
+      if(detail){
+        const offset=Math.min(2.15,.38+.26*(b.f||1))*S;
+        ctx.save();ctx.translate(offset*.66,offset);
+        ctx.fillStyle=mini?'#111d24':'#60432a38';ctx.fill();ctx.restore();
+      }
+      ctx.fillStyle=fills[b.t]||fills[0];ctx.fill();
+      if(!detail)continue;
+      ctx.strokeStyle=mini?'#94a3aa66':'#79695b9e';
+      ctx.lineWidth=.85*pixel;ctx.stroke();
+      if(mini)continue;
+      // Light the edges according to the azimuth of each footprint.
+      for(let i=0;i<b.p.length;i++){
+        const [ax,az]=b.p[i],[bx,bz]=b.p[(i+1)%b.p.length];
+        const dx=bx-ax,dz=bz-az,len=Math.hypot(dx,dz);
+        if(len<2.1)continue;
+        const d=Math.min(.37,1/scale);
+        const ux=dz*d/len,uz=-dx*d/len;
+        ctx.strokeStyle=dx-dz<0?'#fff6dbad':'#74594747';
+        ctx.lineWidth=d*S;
+        ctx.beginPath();ctx.moveTo(X(ax+ux),Z(az+uz));ctx.lineTo(X(bx+ux),Z(bz+uz));ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+  landmarks(ctx,buildings,roads,mini,scale,bounds) {
+    const {X,Z,s:S}=this;
+    const [left,top,right,bottom]=bounds;
+    const within=(x,z)=>x>=left && z>=top && x<=right && z<=bottom;
+    ctx.save();
+    ctx.lineCap='butt';
+    // Crosswalks and roadside trees come from the 3D road builder.
+    for(const pts of W.zebP||[]){
+      const [x,z]=pts[2];
+      if(!within(x,z))continue;
+      ctx.strokeStyle=mini?'#364d59a0':'#886a4d94';
+      ctx.setLineDash([.51*S,.45*S]);ctx.lineWidth=3.4*S;
+      ctx.beginPath();ctx.moveTo(X(pts[0][0]),Z(pts[0][1]));
+      ctx.lineTo(X(pts.at(-1)[0]),Z(pts.at(-1)[1]));ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    for(const r of roads){
+      if(!r.oneWay || r.len<18 || r.walkOnly)continue;
+      const [x,z,dx,dz]=W.polyAt(r,r.len*.34);
+      ctx.save();ctx.translate(X(x),Z(z));ctx.rotate(Math.atan2(dz,dx)+(r.oneWay<0?Math.PI:0));
+      ctx.strokeStyle=mini?'#253942':'#8c6944';ctx.lineWidth=.66*S;
+      ctx.beginPath();ctx.moveTo(-2*S,0);ctx.lineTo(2*S,0);ctx.moveTo(.4*S,-1.35*S);
+      ctx.lineTo(2*S,0);ctx.lineTo(.4*S,1.35*S);ctx.stroke();ctx.restore();
+    }
+    if(!mini){
+      for(const [x,z] of W.pits||[]){
+        if(!within(x,z))continue;
+        ctx.fillStyle='#66735c56';ctx.beginPath();ctx.arc(X(x+.42),Z(z+.52),1.42*S,0,TAU);ctx.fill();
+        ctx.fillStyle='#80a478';ctx.beginPath();ctx.arc(X(x),Z(z),1.35*S,0,TAU);ctx.fill();
+        ctx.fillStyle='#b6c994';ctx.beginPath();ctx.arc(X(x-.33),Z(z-.35),.86*S,0,TAU);ctx.fill();
+      }
+      if(scale>=1.45)for(const b of buildings){
+        if(!b.door || b.retired || b.extra)continue;
+        const [x,z]=b.door;
+        if(!within(x,z))continue;
+        const radius=S*Math.max(.6,1.65/scale);
+        ctx.beginPath();ctx.arc(X(x),Z(z),radius,0,TAU);
+        ctx.fillStyle='#784930';ctx.fill();ctx.lineWidth=.84*S/scale;ctx.strokeStyle='#fff7e8';ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+  vehicles(ctx,x,z,k,radius,mini){
+    if(!this.traffic)return;
+    const draw=v=>{
+      if(!v.T || Math.abs(v.x-x)>radius || Math.abs(v.z-z)>radius ||
+          (v.x-x)**2+(v.z-z)**2<12)return;
+      const w=v.T.W*k,l=v.T.L*k;
+      ctx.save();ctx.translate((v.x-x)*k,(v.z-z)*k);ctx.rotate(-v.yaw);
+      ctx.fillStyle=mini?'#18323b':v.parked?'#746e62':'#405968';
+      ctx.beginPath();ctx.roundRect(-w,-l,2*w,2*l,w*.42);ctx.fill();
+      ctx.fillStyle=mini?'#b4e6e0':v.parked?'#efe5cf':'#b7d7db';
+      ctx.fillRect(-w*.77,-l*.68,w*1.54,l*1.31);
+      ctx.fillStyle=mini?'#fff7bb':'#ffca6a';
+      ctx.fillRect(-w*.67,l*.69,1.34*w,.2*l);ctx.restore();
+    };
+    if(!mini && k>=3.4)for(const v of this.traffic.parked)draw(v);
+    for(const v of this.traffic.cars)draw(v);
+  }
+  layers(x,buildings,roads,mini=false,scale=this.s,bounds) {
     const {X,Z,s:S}=this;
     x.lineJoin=x.lineCap='round';
     const line = (p, wd, c, d) => { x.strokeStyle = c; x.lineWidth = wd; x.setLineDash(d || []); x.beginPath(); p.forEach((q, i) => i ? x.lineTo(X(q[0]), Z(q[1])) : x.moveTo(X(q[0]), Z(q[1]))); x.stroke(); x.setLineDash([]); };
-    for (const t of W.trails) line(t.p, 1.4, '#a0643c', [4, 3]); x.fillStyle = mini?'#475760':'rgba(150,128,104,.62)'; for (const b of buildings) { if (b.extra || b.retired) continue; x.beginPath(); b.p.forEach((q, i) => i ? x.lineTo(X(q[0]), Z(q[1])) : x.moveTo(X(q[0]), Z(q[1]))); x.fill(); } for (const v of W.rivers) line(v.q, v.hw * 2 * S, mini?'#36758f':'#6fa9c0'); x.fillStyle = mini?'#347993':'#4f9fb0'; for (const p of W.ponds) { x.beginPath(); p.forEach((q, i) => i ? x.lineTo(X(q[0]), Z(q[1])) : x.moveTo(X(q[0]), Z(q[1]))); x.fill(); }
+    const pathWidth=bounds?Math.max(.45*S,1.45*S/scale):1.35;
+    const dash=bounds?[S*3,S*2]:[4,3];
+    for(const t of W.trails)line(t.p,pathWidth,'#a0643c',dash);
+    this.footprints(x,buildings,mini,scale);
+    for (const v of W.rivers) line(v.q, v.hw * 2 * S, mini?'#36758f':'#6fa9c0'); x.fillStyle = mini?'#347993':'#4f9fb0'; for (const p of W.ponds) { x.beginPath(); p.forEach((q, i) => i ? x.lineTo(X(q[0]), Z(q[1])) : x.moveTo(X(q[0]), Z(q[1]))); x.fill(); }
+    const border=bounds?Math.max(.51*S,1.7*S/scale):1.8;
     const K = mini ? {
       s:['#23313c','#899393'], r:['#21313a','#a1adab'], m:['#172831','#d6d6c4'],
       p:['#172831','#dfd7bd'], t:['#172831','#eee4ce']
-    } : { s: ['#c9bca4', '#fffaf0'], r: ['#b9a98d', '#fffdf6'], m: ['#a48d66', '#fff6d8'], p: ['#a8713a', '#f7c877'], t: ['#a8513a', '#f2a07c'] }; for (const o of [0, 1]) for (const c of 'srmpt') for (const r of roads) if (r.c === c) { if (r.trail || r.walkOnly && !r.campus) { if(o) line(r.p,1.35,mini?'#94ab9c':r.trail?'#a0643c':'#968779',[3,2]); } else line(r.p,r.w*2*S+(o?0:1.8),K[c][o]); } for (const o of [0, 1]) for (const r of W.over) line(r.p, r.w * 2 * S + (o ? 0 : 3.2), o ? '#fff6d8' : '#7d6a4c'); line(W.rail, 3.4, '#4a4540'); line(W.rail, 1.6, '#f4efe4', [5, 5]);
+    } : { s: ['#c9bca4', '#fffaf0'], r: ['#b9a98d', '#fffdf6'], m: ['#a48d66', '#fff6d8'], p: ['#a8713a', '#f7c877'], t: ['#a8513a', '#f2a07c'] }; for (const o of [0, 1]) for (const c of 'srmpt') for (const r of roads) if (r.c === c) { if (r.trail || r.walkOnly && !r.campus) { if(o) line(r.p,pathWidth,mini?'#94ab9c':r.trail?'#a0643c':'#968779',dash); } else line(r.p,r.w*2*S+(o?0:border),K[c][o]); }
+    if(bounds && !mini && scale>2) for(const r of roads){
+      if(!r.maj || r.oneWay || r.walkOnly || r.len<12)continue;
+      line(r.p,Math.max(.13*S,.75*S/scale),'#c899538c');
+    }
+    for (const o of [0, 1]) for (const r of W.over) line(r.p, r.w * 2 * S + (o ? 0 : border*1.7), o ? '#fff6d8' : '#7d6a4c'); const railWidth=scale>1.25?S*2.5:3.4;
+    line(W.rail,railWidth,mini?'#76808a':'#665d56');
+    line(W.rail,railWidth*.53,'#f4efe4',[railWidth*1.8,railWidth*1.8]);
+    if(bounds)this.landmarks(x,buildings,roads,mini,scale,bounds);
   }
   // Redraw only the nearby vector features at the native minimap scale.
   // The extra margin lets the player cross a street without rebuilding it.
@@ -171,11 +298,12 @@ export class MapUI {
       ctx.globalAlpha=1;
     } else ctx.drawImage(patch,i,j);
     const near=W.b.filter(b=>b.bb[0]<=x+rx && b.bb[2]>=x-rx && b.bb[1]<=z+rz && b.bb[3]>=z-rz);
+    if(!mini)this.visibleBuildings=near;
     const roads=W.roads.filter(r=>{
       const d=r.w+2+r.len;
       return Math.abs(x-r.p[0][0])<=rx+d && Math.abs(z-r.p[0][1])<=rz+d;
     });
-    this.layers(ctx,near,roads,mini);
+    this.layers(ctx,near,roads,mini,scale,[x-rx,z-rz,x+rx,z+rz]);
     ctx.restore();
   }
   nearRoad(x, z, driving=false) { let b = null, bd = 1e9; for (const r of W.roads) if(!driving || !r.walkOnly) for (let i = 1; i < r.p.length; i++) { const a = r.p[i - 1], c = r.p[i], dx = c[0] - a[0], dz = c[1] - a[1], t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)), d = Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t); if (d < bd) { bd = d; b = { x, z, r, i, t, p: [a[0] + dx * t, a[1] + dz * t], d: r.s[i - 1] + t * (r.s[i] - r.s[i - 1]) }; } } return b; }
@@ -200,7 +328,9 @@ export class MapUI {
   path(x0, z0, x1, z1, driving=false) { const w = this.way, r = this.route, e = this.end; this.end = this.nearRoad(x1, z1); this.route = null; this.plan(x0, z0, driving); const o = this.route; this.route = r; this.end = e; return o; }
   tick(dt, x, z, driving=false) { if (!this.way) return; if(this.driving!==driving){this.driving=driving;this.rt=0;} this.rt -= dt; if (this.rt <= 0) { this.rt = 1.2; this.guide(x, z, driving); } if (Math.hypot(this.way.x - x, this.way.z - z) < 9 && !this.way.keep) return 'arrive'; }
   mini(cv, s) { const g = cv.getContext('2d'), D = cv.width, R = D / 2, zoom = (s.fast ? 1.05 : 1.75) * D / 210 / this.s; g.save(); g.clearRect(0, 0, D, D); g.beginPath(); g.arc(R, R, R - 1, 0, TAU); g.clip(); g.fillStyle = '#20313c'; g.fillRect(0, 0, D, D); g.translate(R, R * 1.18); g.rotate(s.yaw - Math.PI); g.scale(zoom * this.s, zoom * this.s); g.translate(-s.x, -s.z); const local=this.localMap(s.x,s.z,zoom*this.s);
-    g.drawImage(local.canvas,local.x-local.radius,local.z-local.radius,2*local.radius,2*local.radius); if (this.route) { g.strokeStyle = '#855515'; g.lineWidth = 5.5; g.lineJoin = 'round'; g.lineCap = 'round'; g.beginPath(); this.route.forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p)); g.stroke(); g.strokeStyle='#ffbc39'; g.lineWidth=3.6; g.stroke(); } const pin = (x, z, c, t, r = 7.5, required=true) => { let dx = x - s.x, dz = z - s.z; // The player sits below the centre. Intersect the bearing ray with
+    g.drawImage(local.canvas,local.x-local.radius,local.z-local.radius,2*local.radius,2*local.radius);
+    g.save();g.translate(s.x,s.z);this.vehicles(g,s.x,s.z,1,118,true);g.restore();
+    if (this.route) { g.strokeStyle = '#855515'; g.lineWidth = 5.5; g.lineJoin = 'round'; g.lineCap = 'round'; g.beginPath(); this.route.forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p)); g.stroke(); g.strokeStyle='#ffbc39'; g.lineWidth=3.6; g.stroke(); } const pin = (x, z, c, t, r = 7.5, required=true) => { let dx = x - s.x, dz = z - s.z; // The player sits below the centre. Intersect the bearing ray with
       // the visible circle instead of clamping around the player.
       const l=Math.hypot(dx,dz), scale=zoom*this.s;
       if(l>0) {
@@ -222,9 +352,34 @@ export class MapUI {
           dz*=visible/l;
         }
       } g.save(); g.translate(s.x + dx, s.z + dz); g.rotate(-s.yaw + Math.PI); const k = D / 210 / (zoom * this.s); g.scale(k, k); g.fillStyle = c; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1.6; g.stroke(); if (t) { g.fillStyle = '#fff'; g.font = '800 9.5px "Noto Sans KR",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 0, .5); } g.restore(); }; for (const p of W.poi) { const I = ICON[p[0]]; if (I && Math.hypot(p[2] - s.x, p[3] - s.z) < 175 / (s.fast ? .6 : 1)) pin(p[2], p[3], I[1], I[0], 7.5, false); } for (const m of s.marks || []) pin(m.x, m.z, m.c, m.t, m.r || 8.5); if (this.way) pin(this.way.x, this.way.z, '#a6680a', '★', 9); g.restore(); g.save(); g.translate(R, R * 1.18); g.rotate(s.yaw - s.head); g.fillStyle = '#fff'; g.strokeStyle = '#1c1a17'; g.lineWidth = 2 * D / 210; g.beginPath(); const u = D / 210; g.moveTo(0, -10 * u); g.lineTo(7 * u, 8 * u); g.lineTo(0, 4.5 * u); g.lineTo(-7 * u, 8 * u); g.closePath(); g.stroke(); g.fill(); g.restore(); const n = s.yaw, nx = R - Math.sin(n) * (R - 12 * u), ny = R + Math.cos(n) * (R - 12 * u); g.fillStyle = '#b3261e'; g.beginPath(); g.arc(nx, ny, 8.5 * u, 0, TAU); g.fill(); g.fillStyle = '#fff'; g.font = `800 ${10 * u}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('N', nx, ny + .5); }
+  // Keep the static vector layer a short pan ahead of the viewport. Pins,
+  // vehicles, route, text and hit tests stay live. Limit the backing store.
+  district(ctx,x,z,k){
+    const {width:w,height:h}=ctx.canvas;
+    const patch=this.detailPatch??=document.createElement('canvas');
+    const pad=Math.min(128,Math.round(Math.min(w,h)*.17));
+    if((w+pad*2)*(h+pad*2)>2400000){
+      this.districtCache=null;
+      return this.detail(ctx,patch,x,z,k);
+    }
+    const c=this.districtCache??={canvas:document.createElement('canvas')};
+    if(c.k!==k || c.w!==w || c.h!==h || Math.abs(c.x-x)*k>pad || Math.abs(c.z-z)*k>pad){
+      const layer=c.canvas;
+      if(layer.width!==w+2*pad)layer.width=w+2*pad;
+      if(layer.height!==h+2*pad)layer.height=h+2*pad;
+      const ink=layer.getContext('2d');
+      ink.clearRect(0,0,layer.width,layer.height);
+      this.detail(ink,patch,x,z,k);
+      Object.assign(c,{x,z,k,w,h});
+    }
+    ctx.drawImage(c.canvas,Math.round((c.x-x)*k)-pad,Math.round((c.z-z)*k)-pad);
+  }
   big(cv, v, s) { const g = cv.getContext('2d'), w = cv.width, h = cv.height, dp = v.dpr; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#d9cfb8'; g.fillRect(0, 0, w, h); const k = v.k * dp; const T = (x, z) => [(x - v.x) * k + w / 2, (z - v.z) * k + h / 2]; const o = T(W.x0, W.z0); g.imageSmoothingQuality = 'high';
-    if(k>this.s*1.8) this.detail(g,this.detailPatch??=document.createElement('canvas'),v.x,v.z,k);
+    if(k>this.s*1.8) this.district(g,v.x,v.z,k);
     else g.drawImage(this.overview(),o[0],o[1],(W.x1-W.x0)*k,(W.z1-W.z0)*k);
+    if(v.k>=1.45){
+      g.save();g.translate(w/2,h/2);this.vehicles(g,v.x,v.z,k,Math.max(w,h)/(2*k),false);g.restore();
+    }
     g.strokeStyle = '#6b5a44'; g.lineWidth = 3 * dp; g.strokeRect(o[0], o[1], (W.x1 - W.x0) * k, (W.z1 - W.z0) * k); if (this.route) { g.strokeStyle = 'rgba(123,63,184,.92)'; g.lineWidth = 5 * dp; g.lineJoin = g.lineCap = 'round'; g.beginPath(); this.route.forEach((p, i) => i ? g.lineTo(...T(...p)) : g.moveTo(...T(...p))); g.stroke(); } g.textAlign = 'center'; g.textBaseline = 'middle'; if (v.k > .42) { const seen = new Map(); g.font = `600 ${11.5 * dp}px "Noto Sans KR",sans-serif`; for (const r of W.roads) { if (!r.n || r.len < 60) continue; const m = W.polyAt(r, r.len / 2), q = T(m[0], m[1]), L = seen.get(r.n) || []; if (q[0] < 0 || q[1] < 0 || q[0] > w || q[1] > h || L.some(a => Math.hypot(a[0] - q[0], a[1] - q[1]) < 260 * dp)) continue; L.push(q); seen.set(r.n, L); g.save(); g.translate(...q); let a = Math.atan2(m[3], m[2]); if (Math.abs(a) > Math.PI / 2) a += Math.PI; g.rotate(a); g.strokeStyle = '#fffaf0'; g.lineWidth = 3.5 * dp; g.strokeText(r.n, 0, 0); g.fillStyle = '#4a3d2c'; g.fillText(r.n, 0, 0); g.restore(); } } this.hit = [];
     const labels = [], occupied = [];
     for (const p of W.poi) {
@@ -257,6 +412,30 @@ export class MapUI {
       }
     }
     this.streetViews(g, v, T, w, h, s);
+    if(v.k>=3.2){
+      // Names stay subordinate to pins, waypoints and the player. Keep the
+      // text inside the registered footprint instead of spilling into roads.
+      for(const [x,y] of this.hit)occupied.push([x*dp,y*dp,12*dp,12*dp]);
+      for(const p of [s,...(s.marks||[]),this.way])if(p)occupied.push([...T(p.x,p.z),17*dp,17*dp]);
+      g.save();
+      g.font='600 '+(11*dp)+'px "Noto Sans KR",sans-serif';
+      g.strokeStyle='#fff9edc7';g.fillStyle='#553f34';g.lineWidth=2.8*dp;
+      for(const b of this.visibleBuildings||[]){
+        if(b.extra || b.retired || b.t<2)continue;
+        const label=b.n || b.ten?.find(t=>!t.rep)?.t?.n;
+        if(!label || label.length>14)continue;
+        const [x,y]=T(b.cx,b.cz),hw=g.measureText(label).width*.5+2*dp,hh=7*dp;
+        if(x<hw || x>w-hw || y<hh || y>h-hh)continue;
+        for(const off of [0,21,-21]){
+          const yy=y+off*dp;
+          if(occupied.some(([u,t,r,l])=>Math.abs(x-u)<hw+r && Math.abs(yy-t)<hh+l))continue;
+          if([-1,0,1].some(i=>polyD(b.p,b.cx+i*hw/k,b.cz+off/v.k)>0))continue;
+          g.strokeText(label,x,yy);g.fillText(label,x,yy);
+          occupied.push([x,yy,hw,hh]);break;
+        }
+      }
+      g.restore();
+    }
     for (const m of s.marks || []) { const q = T(m.x, m.z); if (m.t==='축' && m.name) {
       if (this.hit.some(([x,z])=>Math.hypot(x-q[0]/dp,z-q[1]/dp)<21)) continue;
       this.hit.push([q[0]/dp,q[1]/dp,['festival',m.name,m.x,m.z]]);

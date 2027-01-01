@@ -57,13 +57,29 @@ export const elevationMaterial = `
       float aa=max(.001,length(fwidth(wall))*.48);
       float grout=min(size.x,size.y)*.017;
       float k=1.-smoothstep(grout-aa,grout+aa,min(edge.x,edge.y));
-      dc*=(.935+.125*h21(floor(cell)))*(1.-.48*k*(1.-smoothstep(.028,.11,aa)));
+      float detail=1.-smoothstep(.028,.11,aa);
+      dc*=(.935+.125*h21(floor(cell)))*(1.-.48*k*detail);
+      vec2 slope=sign(fract(cell)-.5)*(1.-smoothstep(vec2(grout),vec2(grout+.018+aa),edge))*detail;
+      nw=normalize(nw+vec3(nw.z*slope.x,slope.y,-nw.x*slope.x)*.31);
+      ro=clamp(.49+.14*dirt+.21*k-.23*uWet,.16,.87);
     } else if(st>24.5) {
       float up=smoothstep(-.25,.45,reflect(-V,nw).y);
       float shade=.75+.25*smoothstep(.08,.9,fract(wall.y*.32+.14));
       dc*=(.41+.39*up+.12*seed)*shade;
+      // View-dependent reflection of the sky and broken roofline in ribbon glazing.
+      vec3 ray=reflect(-V,nw);
+      float az=atan(ray.z,ray.x);
+      float ridge=.055+.18*h11(floor(az*8.)+12.);
+      float openSky=smoothstep(ridge-.018,ridge+.028,ray.y);
+      float slat=fract(wall.y*11.8);
+      float blind=step(.61,seed)*(1.-smoothstep(.31,.43,fract(wall.y*.32+.14)));
+      float weave=1.-smoothstep(.022,.08,pw);
+      dc+=vec3(.066,.063,.052)*blind*(.72+.28*weave*smoothstep(.12,.26,slat))*(1.-.68*uNight);
+      dc+=uFogA*(.03+.16*openSky+.055*up)*(.93+.14*seed)*(1.-.76*uNight);
+      dc*=1.-.13*(1.-smoothstep(.02,.13,fract(wall.y*.32+.14)));
       ro=.17;
       gSpec=.105*(1.-.7*uNight);
+      paneFilm(wall,pw,1.,vec3(nw.z,0.,-nw.x),dc,nw,ro);
       em+=base*vec3(1.3,.88,.51)*uNight*step(.82,seed);
     }
     return;
