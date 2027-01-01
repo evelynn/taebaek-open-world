@@ -13,6 +13,14 @@
 
 ![태백의 아침](previews/dawn.jpg)
 
+## v1.11.0 · WebGPU 3D 렌더러 시험판
+
+[WebGPU로 시작](https://evelynn.github.io/taebaek-open-world/?renderer=webgpu) · [WebGL 2로 시작](https://evelynn.github.io/taebaek-open-world/?renderer=webgl)
+
+**Esc → 설정 → 3D 렌더러**에서 전환할 수 있습니다. WebGPU 모드가 실제로 켜졌는지 설정에 표시됩니다. WebGPU는 지금 SDR 전용이며 반사, 실내, 날씨와 후처리 효과가 간소화됩니다. HDR과 기존 시각 효과를 유지하려면 기본값인 WebGL 2를 사용하세요.
+
+[지원 범위와 같은 장면 비교](WEBGPU.md)
+
 ## v1.10.0 · 차량과 건물의 근거리 디테일
 
 주차한 차에 다가가면 휠 테두리와 밸브, 타이어 홈, 번호판 고정 장치가 보입니다. 주택에는 창틀과 빗물받이, 상가에는 점포별 출입문 위치에 입체 손잡이와 경첩을 추가했습니다. 멀리 있는 차량과 건물은 기존 모델을 유지합니다.

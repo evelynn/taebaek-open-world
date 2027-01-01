@@ -1,3 +1,4 @@
+import { fallback } from './backend.js';
 import { HDRDisplay, hdrShader } from './hdr.js';
 import { reflections } from './reflections.js';
 // render.js — renderer, post-processing, building shadow cascade, quality presets
@@ -271,6 +272,8 @@ export class Render {
       float l=mix(pv,goal,1.-pow(max(0.,1.-k),speed)); gl_FragColor=vec4(l,exp2(clamp((KEY-l)*.42,-.62,1.)*(1.-n)),0.,1.); }`.replace('KEY', '(-2.05)') }); } const u = this.exM.uniforms, t = this.exA; this.exA = this.exB; this.exB = t; u.tD.value = this.rt.texture; u.tP.value = this.exB.texture; u.k.value = this.exN++ < 3 ? 1 : 1 - Math.exp(-dt * 1.4); u.e.value = exp; u.n.value = G.uNight.value * .65; this.pass(this.exM, this.exA); this.final.uniforms.tE.value = this.exA.texture; }
   pass(mat, dst) { this.fsq.material = mat; this.r.setRenderTarget(dst); this.fsq.render(this.r); }
   startDisplay(media) {
+    this.displayStarted=true;
+    if(this.gpu)return;
     this.display?.dispose();
     const display=this.display=new HDRDisplay(this.r.domElement,media);
     display.onStop=()=>{
@@ -281,6 +284,7 @@ export class Render {
   }
   // PNG and JPEG exports must never read the packed transport surface.
   captureSDR() {
+    if(this.gpu){this.gpu.draw();return this.gpu.canvas;}
     const headroom=this.final.uniforms.uHeadroom;
     if(headroom.value>1.){
       headroom.value=1;
@@ -294,7 +298,11 @@ export class Render {
     if(this.display?.active) this.display.present();
   }
   draw(dt, exp) {
-    if (this.dry) return; const u = this.final.uniforms, r = this.r; u.uExp.value = exp; { const n = G.uNight.value, y = G.uSunDir.value.y, low = 1 - Math.min(1, Math.max(0, (y - .06) / .30)); u.uSat.value = .995 - .018 * n - .025 * low * (1 - n) - .10 * G.uSnow.value * (1 - n); } u.uT.value = (u.uT.value + dt) % 10; r.info.reset(); const c = this.cam, W = this.rt.width, H = this.rt.height, T = this.q.taa; this.fr = (this.fr + 1) % 4096; let still = false;
+    if (this.dry) return;
+    if(this.gpu){
+      try{this.gpu.draw();return;}catch(error){fallback(this,error);}
+    }
+    const u = this.final.uniforms, r = this.r; u.uExp.value = exp; { const n = G.uNight.value, y = G.uSunDir.value.y, low = 1 - Math.min(1, Math.max(0, (y - .06) / .30)); u.uSat.value = .995 - .018 * n - .025 * low * (1 - n) - .10 * G.uSnow.value * (1 - n); } u.uT.value = (u.uT.value + dt) % 10; r.info.reset(); const c = this.cam, W = this.rt.width, H = this.rt.height, T = this.q.taa; this.fr = (this.fr + 1) % 4096; let still = false;
     if (T) { c.clearViewOffset(); c.updateMatrixWorld(); this.cVP.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); const dp = this.pCam.distanceTo(c.position), dq = 1 - Math.abs(this.pQ.dot(c.quaternion)); if (dp > 4 || dq > .02 || this.exN === 0) this.hN = 0; still = dp < 2e-4 && dq < 1e-8; if (!still && this.hN > 8) this.hN = 8; const hal = (i, b) => { let f = 1, v = 0; while (i > 0) { f /= b; v += f * (i % b); i = Math.floor(i / b); } return v; }, k = this.fr % 16 + 1, jx = hal(k, 2) - .5, jy = hal(k, 3) - .5; c.setViewOffset(W, H, jx, jy, W, H); this.taaM.uniforms.uJ.value.set(jx, -jy); this.iVP.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse).invert(); G.uFrm.value = this.fr % 32; G.uLB.value = -.75; } else G.uLB.value = 0;
     u.tD.value=this.rt.depthTexture;
     u.uNF.value.set(c.near,c.far);

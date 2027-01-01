@@ -1,3 +1,4 @@
+import { setupRenderer } from './backend.js';
 import { portraits } from './traveller.js';
 import { diagnostics } from './diagnostics.js';
 // main.js — boot order, input wiring, the frame loop
@@ -76,6 +77,7 @@ async function boot() {
   const R = new Render(canvas, q), scene = R.scene, r = R.r;
   if (!r.capabilities.isWebGL2) throw new Error('webgl2');
   W.lowq = !!q.pixels;
+  const gpuReady=setupRenderer(R);
   bar(.02, '지도를 펼치는 중'); const fonts = Promise.race([Promise.all(['64px "Black Han Sans"', '64px "Do Hyeon"', '64px "Jua"', '900 64px "Noto Sans KR"', '700 64px "Noto Sans KR"'].map(f => document.fonts.load(f, '태백역황지연못').catch(() => { }))), new Promise(r => setTimeout(r, 4500))]);
   const physP = initPhys().catch(e => console.warn('physics engine', e)); const photoP = q.det > 600 ? loadPhotos() : Promise.resolve({}); await Promise.all([loadWorld(v => bar(.02 + v * .18, v>=.4 ? '도로와 지형을 맞추는 중' : '지도를 펼치는 중'), yieldBuild), loadPeople()]); const photos = await photoP; bar(.21, '산줄기를 세우는 중'); await breathe(); G.uNoise.value = T_('makeNoise', () => makeNoise(512));
   const sky = T_('newSkyscener', () => new Sky(scene, r, q)); sunMap(sky.sun, q.sh, r); sky.shR = q.shR; sky.pen = q.pen; let sv; try { sv = JSON.parse(localStorage.getItem('taebaek-v1')); } catch { } if (!Game.valid(sv)) sv = null; sky.setSeason(sv?.se || 'autumn'); sky.setWeather('clear');
@@ -116,11 +118,12 @@ async function boot() {
   W.parkedNear = (x, z, r) => traffic.near(x, z, r); W.walkLeft = (s, i, t) => roads.walkLeft(s, i, t); W.carsNear = (x, z, r) => traffic.near(x, z, r).concat(traffic.cars.filter(c => Math.hypot(c.x - x, c.z - z) < r));
   await physP; checkpoint(); const dressed = dressAll(), rooms = async all => { await Promise.race([dressed, new Promise(r => setTimeout(r, 8000))]); if (self.bootFailed || !W.rooms) return; await Promise.race([Figure.ready(FOLK).catch(e => console.warn('figures', e)), new Promise(r => setTimeout(r, 8000))]); if (self.bootFailed) return; try { W.rooms.bake(r, Figure, all); } catch (e) { console.warn('rooms', e); } }; if (self.__TEST) await rooms(true); /* in play the clothes go on loading and the shop interiors are baked once the title is up */ g.PH = PH; g.dropCar = dropCar;
   const mir = g.mir = new Mirror(r, scene, sky, q); const gi = g.gi = new GI(sky, q); if (self.__TEST) g.giReady = gi.prepare();
-  let mem; const pack = () => { mem = g.mem = T_('newMem', () => new Mem(scene, r)); }; if (self.__TEST) pack();
+  await gpuReady;
+  let mem; const pack = () => { mem = g.mem = T_('newMem', () => new Mem(scene, r, !!R.gpu)); }; if (self.__TEST) pack();
   if (self.__TEST) W.upTex = t => { r.initTexture(t); r.getContext().finish(); }; // pictures taken in one go: do not let the uploads pile up
   { const d = ter.nt; if (d) d.onUpdate = () => { d.image.data = null; d.onUpdate = null; }; } // CPU copy no longer needed again
   const mirP = new V3(), air = new Air(scene, q); const fr = new THREE.Frustum(), M = new THREE.Matrix4(), foc = new V3(), dir = new V3(); let last = performance.now(), slow = 0, fps = 60;
-  const world = (dt, f) => { const c = R.cam; c.updateMatrixWorld(); fr.setFromProjectionMatrix(M.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)); c.getWorldDirection(dir); foc.set(f.x, f.y, f.z); const hx = dir.x, hz = dir.z, l = Math.hypot(hx, hz) || 1; foc.x += hx / l * sky.shR * .55; foc.z += hz / l * sky.shR * .55; sky.update(dt, c, foc); SHADE.look(sky.shL, sky.sun.target.position, sky.shR); air.update(dt, c, sky, R); mem.update(c, sky.force); if (mir.n && !R.dry && !(self.__TEST && !sky.force) && (g.mode !== 'title' || self.__TEST && sky.force)) mir.update(self.__TEST ? c.position : mirP.set(f.x, f.y + (g.car ? 2.1 : 1.6), f.z), dt, self.__TEST ? [ter, trees] : [ter], [sky.dome, sky.precip, air.smoke, air.birds, pl.b.o], !!self.__TEST); ter.update(c, fr); for (const k in B.props) B.props[k].update(c, fr); gi.update(c.position, dt); roads.update(dt, c, fr, G.uTime.value); rivers.update(c, fr); rail.update(dt, c, fr, G.uTime.value, W.trainNear); R.dry || self.__TEST && !sky.force || lmk.reflect(r, scene, sky, trees, c); trees.update(c, fr); clutter.update(c, fr); trim.update(c, fr); edges.update(c, fr); kor.update(c, fr, G.uTime.value); fest.update(dt, c); town.update(r.getDrawingBufferSize(V2).y / 720); lmk.update(G.uTime.value, c, fr); B.signs.update(c); const list = [...g.near || [], ...traffic.cars, ...g.movers, ...g.cop].filter(v=>g.view!==2 || v!==g.transit.rider?.run.vehicle); if (g.car) list.unshift(g.car); fleet.draw(g.car && g.view === 2 && g.car.T.kind < 3 ? list.filter(v => v !== g.car) : list, c, dt, traffic.parked); R.farShadow(sky, foc); };
+  const world = (dt, f) => { const c = R.cam; c.updateMatrixWorld(); fr.setFromProjectionMatrix(M.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)); c.getWorldDirection(dir); foc.set(f.x, f.y, f.z); const hx = dir.x, hz = dir.z, l = Math.hypot(hx, hz) || 1; foc.x += hx / l * sky.shR * .55; foc.z += hz / l * sky.shR * .55; sky.update(dt, c, foc); SHADE.look(sky.shL, sky.sun.target.position, sky.shR); air.update(dt, c, sky, R); mem.update(c, sky.force); if (!R.gpu && mir.n && !R.dry && !(self.__TEST && !sky.force) && (g.mode !== 'title' || self.__TEST && sky.force)) mir.update(self.__TEST ? c.position : mirP.set(f.x, f.y + (g.car ? 2.1 : 1.6), f.z), dt, self.__TEST ? [ter, trees] : [ter], [sky.dome, sky.precip, air.smoke, air.birds, pl.b.o], !!self.__TEST); ter.update(c, fr); for (const k in B.props) B.props[k].update(c, fr); gi.update(c.position, dt); roads.update(dt, c, fr, G.uTime.value); rivers.update(c, fr); rail.update(dt, c, fr, G.uTime.value, W.trainNear); R.gpu || R.dry || self.__TEST && !sky.force || lmk.reflect(r, scene, sky, trees, c); trees.update(c, fr); clutter.update(c, fr); trim.update(c, fr); edges.update(c, fr); kor.update(c, fr, G.uTime.value); fest.update(dt, c); town.update(r.getDrawingBufferSize(V2).y / 720); lmk.update(G.uTime.value, c, fr); B.signs.update(c); const list = [...g.near || [], ...traffic.cars, ...g.movers, ...g.cop].filter(v=>g.view!==2 || v!==g.transit.rider?.run.vehicle); if (g.car) list.unshift(g.car); fleet.draw(g.car && g.view === 2 && g.car.T.kind < 3 ? list.filter(v => v !== g.car) : list, c, dt, traffic.parked); if(!R.gpu) R.farShadow(sky, foc); };
   const opening=highland(g,sky,R);
   const picker=$('avatar-choice');
   const choose=id=>{
@@ -214,7 +217,7 @@ async function boot() {
       await breathe();
       // Optional interior shaders must never hold the first picture hostage.
       bar(.75,'빛과 재질을 준비하는 중');
-      {
+      if(!R.gpu){
         const t0 = performance.now();
         await first(r, R.rt, scene, R.cam, !!q.pixels, ratio=>{
           bar(.75+.19*ratio,'빛과 재질을 준비하는 중');
@@ -240,7 +243,7 @@ async function boot() {
         if (self.bootFailed) return;
         if (document.hidden || (auto && g.mode === 'title' && performance.now() - t1 < 4500))
           return setTimeout(go, 500);
-        if (!q.pixels) {
+        if (!q.pixels && !R.gpu) {
           (W.warm = () => rest(r, () => R.rt, scene, R.cam, () => self.GLLOST))();
           Promise.resolve().then(() => W.rooms?.prime(r, R.rt, R.cam)).catch(e => console.warn('room shaders', e));
         }

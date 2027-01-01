@@ -1,3 +1,4 @@
+import { preferences,changeRenderer } from './backend.js';
 import { modes as hdrModes } from './hdr.js';
 import { shopHours } from './hours.js';
 import {prepareRoute,directions} from './guidance.js';
@@ -91,6 +92,18 @@ export class UI {
     else this.chips(B,'캐릭터',{m:'남성',f:'여성'},g.pl.avatar,id=>{
       if(g.changeAvatar(id)) g.save();
     });
+    if(g.R.backendMode){
+      const status=el('p','note',g.R.backendStatus);
+      status.id='renderer-state';status.setAttribute('role','status');
+      let next=g.R.backendMode;
+      const apply=el('button','chip','저장 후 다시 시작');
+      apply.hidden=true;
+      this.chips(B,'3D 렌더러',preferences,next,mode=>{
+        next=mode;apply.hidden=next===g.R.backendMode;
+      });
+      apply.onclick=()=>{if(g.mode!=='title')g.save();changeRenderer(next);};
+      B.append(status,el('p','note','WebGPU 시험판은 SDR로 표시하며 일부 날씨와 반사 효과가 간소화됩니다. HDR은 WebGL 2에서 사용할 수 있습니다.'),apply);
+    }
     const display=g.R.display;
     if(display) {
       this.chips(B,'HDR 출력',hdrModes,display.mode,k=>display.select(k));
