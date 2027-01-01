@@ -100,6 +100,28 @@ def check(browser, preset, url):
       g.ui.close();
       return opened;
     }""")
+    assert page.evaluate("""()=>{
+      const g=GAME, focus=g.R.final.uniforms.uFocus;
+      g.torch=false;
+      g.key('KeyB',true);
+      if(!g.torch || !g.spot) return false;
+      g.key('KeyB',true);
+      if(!g.torch || g.spot) return false;
+      g.photo();
+      document.getElementById('vf-focus').click();
+      if(!g.free || focus.value!==-1) return false;
+      g.key('KeyB',true);
+      if(focus.value!==1) return false;
+      g.focusWheel(-1);
+      if(focus.value!==0) return false;
+      g.focusWheel(1);
+      if(focus.value!==-1) return false;
+      g.keys.KeyB=false;
+      g.R.lens.update(1,1);
+      document.getElementById('vf-wipe').click();
+      document.getElementById('vx').click();
+      return !g.free && focus.value===0 && g.R.lens.amount===0 && g.R.lens.hold>0;
+    }""")
     page.keyboard.press('F3')
     page.wait_for_function("document.querySelector('#performance-panel')?.textContent.includes('FPS')", polling=500)
     print(page.locator('#performance-panel').inner_text(), flush=True)

@@ -15,10 +15,12 @@
 #c{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none;touch-action:none;transition:opacity .9s}body[data-wait]{background:linear-gradient(#7fa6c4,#cfd8d6 56%,#7c8a66 56.4%,#3a4530)}body[data-wait] #c{opacity:0}#wait{display:none}body[data-wait] #wait{display:block;position:fixed;right:clamp(16px,3vw,40px);bottom:clamp(16px,3vw,36px);z-index:21;margin:0;padding:8px 14px;border-radius:4px;background:rgba(20,16,10,.62);color:#fff;font-weight:700;font-size:15px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
-<meta name="taebaek-build" content="v1.7.0">
+<meta name="taebaek-build" content="v1.8.0">
 <script type="importmap">{
   "imports": {
-    "./js/wheelSpray.js": "./js/wheelSpray.js?v=5163ba6a1b",
+    "./js/optics.js": "./js/optics.js?v=d92c1014f0",
+    "./js/headlights.js": "./js/headlights.js?v=de5532ef83",
+    "./js/wheelSpray.js": "./js/wheelSpray.js?v=8845177ceb",
     "./js/trim.js": "./js/trim.js?v=ecbad8db1c",
     "./js/traversal.js": "./js/traversal.js?v=8f6234fe91",
     "./js/obstacles.js": "./js/obstacles.js?v=6bfe102f32",
@@ -30,7 +32,7 @@
     "./js/clutter.js": "./js/clutter.js?v=9bc238e665",
     "./js/streetHardware.js": "./js/streetHardware.js?v=8d102d1f16",
     "./js/bends.js": "./js/bends.js?v=15bb00d4f6",
-    "./js/weatherParticles.js": "./js/weatherParticles.js?v=a6ff8a1b9b",
+    "./js/weatherParticles.js": "./js/weatherParticles.js?v=c37e21d197",
     "./js/models.js": "./js/models.js?v=086b37dbe4",
     "./js/saves.js": "./js/saves.js?v=28b2ee4b18",
     "./js/diagnostics.js": "./js/diagnostics.js?v=35a770d257",
@@ -61,7 +63,7 @@
     "./js/traces.js": "./js/traces.js?v=0d8773228e",
     "./js/sky.js": "./js/sky.js?v=c93d06cb43",
     "./js/lights.js": "./js/lights.js?v=42a62eb024",
-    "./js/core.js": "./js/core.js?v=cbc491c556",
+    "./js/core.js": "./js/core.js?v=bff0d44f4b",
     "./js/mirror.js": "./js/mirror.js?v=dda39eb390",
     "./js/cars.js": "./js/cars.js?v=c34b08d646",
     "./js/reflections.js": "./js/reflections.js?v=fa0b1eb61c",
@@ -74,10 +76,10 @@
     "./js/heroes.js": "./js/heroes.js?v=028bee2952",
     "./js/people.js": "./js/people.js?v=87df0eade8",
     "./js/people_wear.js": "./js/people_wear.js?v=b546f4f0cb",
-    "./js/ui.js": "./js/ui.js?v=5cfbad3b70",
+    "./js/ui.js": "./js/ui.js?v=8e5e7a97f8",
     "./js/mobile.js": "./js/mobile.js?v=34ab0f5190",
-    "./js/game.js": "./js/game.js?v=9c10c8fa13",
-    "./js/render.js": "./js/render.js?v=394455ed45",
+    "./js/game.js": "./js/game.js?v=16e255be86",
+    "./js/render.js": "./js/render.js?v=4d793e7322",
     "./js/map.js": "./js/map.js?v=fb780ef9a3",
     "./js/rooms.js": "./js/rooms.js?v=ae99dcfb0b",
     "./js/trees.js": "./js/trees.js?v=a35276399f",
@@ -119,7 +121,7 @@
     <button id="fest-toggle" aria-controls="fest-list" aria-expanded="false">계절 축제</button>
     <div id="fest-list" aria-label="계절 축제" hidden></div>
   </div>
-  <footer><details id="attribution"><summary>지도 및 제작 정보</summary><small>태백 오픈월드 v1.7.0 · 지도 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap 기여자</a> · 건물 국토교통부 GIS건물통합정보, © <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a>(ODbL) · 상호 소상공인시장진흥공단 상가(상권)정보 · 위성 <a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless</a> by EOX IT Services GmbH · 지형 Terrain Tiles · 헤드폰을 끼면 더 좋습니다</small></details>
+  <footer><details id="attribution"><summary>지도 및 제작 정보</summary><small>태백 오픈월드 v1.8.0 · 지도 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap 기여자</a> · 건물 국토교통부 GIS건물통합정보, © <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a>(ODbL) · 상호 소상공인시장진흥공단 상가(상권)정보 · 위성 <a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless</a> by EOX IT Services GmbH · 지형 Terrain Tiles · 헤드폰을 끼면 더 좋습니다</small></details>
     <div class="locator"><i></i> 강원특별자치도 태백시 <span>37°10′ N　128°59′ E</span></div>
   </footer>
   <section id="panorama" aria-label="풍경 감상" hidden>
@@ -196,7 +198,7 @@
 body[data-cine]::before{content:"";position:fixed;inset:0 0 auto;height:9vh;background:rgba(20,16,11,.95);z-index:15}body[data-cine] #hud>:not(#toasts){opacity:0}body[data-cine] #touch{display:none}
 #card{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:17;width:min(420px,88vw);background:var(--paper);color:var(--ink);border-radius:6px;padding:26px 30px;box-shadow:0 24px 80px rgba(0,0,0,.5);animation:ci .35s cubic-bezier(.2,.9,.3,1.2)}@keyframes ci{from{transform:translate(-50%,-44%) scale(.94);opacity:0}}#card>span{color:var(--red);font-weight:900}#card h2{margin:2px 0 14px;font:900 38px/1.1 "Black Han Sans","Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif}#card dl{margin:0}#card dl div{display:flex;justify-content:space-between;gap:14px;padding:9px 0;border-top:1px solid var(--line)}#card dt{color:var(--mute);font-weight:600}#card dd{margin:0;font-weight:900;text-align:right}
 #meter{margin-top:12px;width:240px;font-weight:700;font-size:14px}#meter div{height:9px;margin-top:4px;background:rgba(20,16,10,.6);border-radius:4px;overflow:hidden}#mv{display:block;height:100%;border-radius:4px}
-#vf{position:fixed;inset:0;z-index:12;pointer-events:none;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.8)}#vf i{position:absolute;width:44px;height:44px;border:3px solid rgba(255,255,255,.85)}#vf i:nth-of-type(1){left:9%;top:9%;border-width:3px 0 0 3px}#vf i:nth-of-type(2){right:9%;top:9%;border-width:3px 3px 0 0}#vf i:nth-of-type(3){left:9%;bottom:9%;border-width:0 0 3px 3px}#vf i:nth-of-type(4){right:9%;bottom:9%;border-width:0 3px 3px 0}#vf[data-on="1"] i{border-color:#ffc247}#vt{position:absolute;left:50%;top:9%;transform:translateX(-50%);font-weight:700;font-size:18px;white-space:nowrap}#vh{position:absolute;left:50%;bottom:4%;transform:translateX(-50%);font-size:14px;font-weight:600;white-space:nowrap}#vf .vb{position:absolute;left:50%;bottom:10%;transform:translateX(-50%);display:flex;gap:12px;align-items:center;pointer-events:auto}#vs{width:68px;height:68px;border-radius:50%;border:5px solid #fff;background:rgba(255,255,255,.35);box-shadow:0 2px 14px rgba(0,0,0,.4)}#vx{min-height:44px;padding:0 16px;border:0;border-radius:4px;background:rgba(20,16,10,.6);color:#fff;font-weight:700}#vfl{position:fixed;inset:0;background:#fff;opacity:0;transition:opacity .35s}#vfl[data-on="1"]{opacity:.85;transition:none}
+#vf{position:fixed;inset:0;z-index:12;pointer-events:none;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.8)}#vf i{position:absolute;width:44px;height:44px;border:3px solid rgba(255,255,255,.85)}#vf i:nth-of-type(1){left:9%;top:9%;border-width:3px 0 0 3px}#vf i:nth-of-type(2){right:9%;top:9%;border-width:3px 3px 0 0}#vf i:nth-of-type(3){left:9%;bottom:9%;border-width:0 0 3px 3px}#vf i:nth-of-type(4){right:9%;bottom:9%;border-width:0 3px 3px 0}#vf[data-on="1"] i{border-color:#ffc247}#vt{position:absolute;left:50%;top:9%;transform:translateX(-50%);font-weight:700;font-size:18px;white-space:nowrap}#vh{position:absolute;left:50%;bottom:4%;transform:translateX(-50%);font-size:14px;font-weight:600;white-space:nowrap}#vf .vb{position:absolute;left:50%;bottom:10%;transform:translateX(-50%);display:flex;gap:12px;align-items:center;pointer-events:auto}#vs{width:68px;height:68px;border-radius:50%;border:5px solid #fff;background:rgba(255,255,255,.35);box-shadow:0 2px 14px rgba(0,0,0,.4)}#vf-focus{min-width:88px}#vf-wipe{position:absolute;right:10%;top:13%;pointer-events:auto}#vx,#vf-focus,#vf-wipe{min-height:44px;padding:0 16px;border:0;border-radius:4px;background:rgba(20,16,10,.6);color:#fff;font-weight:700}#vfl{position:fixed;inset:0;background:#fff;opacity:0;transition:opacity .35s}#vfl[data-on="1"]{opacity:.85;transition:none}
 .hero{display:flex;gap:20px;align-items:center;justify-content:space-between;background:var(--ink);color:var(--paper);border-radius:6px;padding:22px 26px}.hero span{color:#ffd98a;font-weight:700;font-size:15px}.hero b{display:block;font:900 34px/1.15 "Black Han Sans","Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;margin:2px 0 6px}.hero p{margin:0;max-width:46ch}.hero .btn{background:var(--paper);color:var(--ink)}.hero .btn:hover{background:#fff}
 .rank{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;align-items:baseline;margin-top:18px}.rank b{font-size:18px}.rank span{color:var(--mute);font-size:14.5px;text-align:right}.rank i{grid-column:1/-1;height:8px;background:#e6dcc6;border-radius:4px;overflow:hidden}.rank u{display:block;height:100%;background:var(--gold)}
 .mycar{display:flex;flex-wrap:wrap;gap:12px 20px;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}.mycar b,.mycar span{display:block}.mycar span{color:var(--mute);font-size:14.5px}.paints{display:flex;gap:4px;margin-top:6px}.paints button{width:32px;height:32px;border-radius:50%;border:4px solid var(--paper);box-shadow:0 0 0 1px var(--line);padding:0}.paints button[aria-pressed=true]{box-shadow:0 0 0 2.5px var(--red)}
@@ -206,7 +208,7 @@ body[data-cine]::before{content:"";position:fixed;inset:0 0 auto;height:9vh;back
 </style>
 <div id="dlg" role="dialog" aria-live="polite" hidden><b id="dn"></b><p id="dt"></p><div id="db"></div></div>
 <div id="card" role="status" hidden></div>
-<div id="vf" hidden><i></i><i></i><i></i><i></i><span id="vt"></span><div class="vb"><button id="vx">끝내기</button><button id="vs" aria-label="사진 찍기"></button></div><span id="vh">클릭 또는 Enter 촬영 · WASD 이동 · 휠 확대 · P 끝내기</span><div id="vfl"></div></div>
+<div id="vf" hidden><i></i><i></i><i></i><i></i><span id="vt"></span><button id="vf-wipe">렌즈 닦기</button><div class="vb"><button id="vx">끝내기</button><button id="vs" aria-label="사진 찍기"></button><button id="vf-focus" title="초점 변경 (B)">전체 선명</button></div><span id="vh">Enter 촬영 · WASD 이동 · 휠 확대 · B 초점 · B + 휠 거리 · N 렌즈 닦기 · P 끝내기</span><div id="vfl"></div></div>
 <link rel="stylesheet" href="js/mobile.css?v=5c73444edf">
 <style>
 body[data-mode="error"] #load{z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:20px;padding:22px}
@@ -291,6 +293,6 @@ body[data-mode="error"] #lt{max-width:100%;text-align:center;line-height:1.65;wo
   self.bootProgress();
 })();
 </script>
-<script type="module" src="js/main.js?v=14ad5ac538" onerror="bootFail()"></script>
+<script type="module" src="js/main.js?v=2e33aee8f1" onerror="bootFail()"></script>
 </body>
 </html>

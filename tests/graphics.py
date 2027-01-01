@@ -87,7 +87,61 @@ POST = '''async mode=>{
  const pixel=(x,y)=>{gl.readPixels(x,y,1,1,gl.RGBA,gl.UNSIGNED_BYTE,d);return Array.from(d.slice(0,3))};
  const glow=[192,198,202,210,250].map(x=>pixel(x,96)[0]);
  u.uNt.value=0;app.pass(app.final,null);
- return {mode,glow,ramp:[8,64,128,200,350].map(x=>pixel(x,15)),glError:gl.getError()};
+ // A distant board and a wall 0.6 m from the lens. Check the optical effects
+ // against exactly the same HDR colour/depth buffer, including mobile depth.
+ const ramp=[8,64,128,200,350].map(x=>pixel(x,15));
+ const chart=new T.ShaderMaterial({vertexShader:m.vertexShader,fragmentShader:`
+ void main(){
+   vec2 p=gl_FragCoord.xy;
+   float z=p.y<54.?.6:20.;
+   gl_FragDepth=(1.-.3/z)/(1.-.3/16000.);
+   gl_FragColor=vec4(vec3(p.y>122. ? .02+mod(floor(p.x/3.),2.)*.65 : .006),1.);
+ }`});
+ app.pass(chart,app.rt);
+ u.tD.value=app.rt.depthTexture;
+ u.uLite.value=+(mode==="mobile");
+ const frame=()=>{
+   app.pass(app.final,null);
+   const data=new Uint8Array(384*192*4);
+   gl.readPixels(0,0,384,192,gl.RGBA,gl.UNSIGNED_BYTE,data);
+   return (x,y)=>data[4*(y*384+x)];
+ };
+ const baseline=frame();
+ u.uFilm.value=1;u.uClock.value=5;
+ const wet=frame();
+ u.uClock.value+=1;
+ const later=frame();
+ let changed=0;
+ let center=0,beads=0;
+ for(let y=0;y<192;y++) for(let x=0;x<384;x++) {
+   const diff=Math.abs(wet(x,y)-baseline(x,y));
+   if(Math.hypot(x-192,y-96)<22)center=Math.max(center,diff);
+   if(diff>4)beads++;
+   if(Math.abs(later(x,y)-wet(x,y))>4)changed++;
+ }
+ u.uFilm.value=0; u.uFocus.value=-1;u.uAperture.value=12;
+ const auto=frame();
+ u.uFocus.value=2;
+ const manual=frame();
+ const contrast=f=>Math.abs(f(160,150)-f(163,150));
+ u.uFocus.value=0;
+ u.uAir.value=1;
+ u.uViewRays.value.set(1,0,0,0,.5,0,0,0,-1);
+ G.uHdP.value.set(0,0,-1,.42);
+ G.uHdD.value.set(0,0,-1);G.uHdS.value.set(0,0,0);
+ const broad=frame();G.uSpot.value=1;
+ const spot=frame();
+ G.uHdRange.value.set(.4,.4,.4);
+ const blocked=frame();
+ G.uHdRange.value.set(46,46,46);
+ G.uHdS.value.set(1,0,0);
+ const dipped=frame();
+ const headlamp=[dipped(192,82)-baseline(192,82),dipped(192,110)-baseline(192,110)];
+ const cones=[baseline,broad,spot,blocked].map(f=>f(192,96));
+ const side=[baseline,broad,spot].map(f=>f(245,96));
+ const wall=spot(192,49)-baseline(192,49);
+ return {mode,glow,ramp,glError:gl.getError(),beads,center,cones,side,wall,changed,headlamp,
+   contrast:[baseline,auto,manual].map(contrast)};
  }'''
 
 
@@ -106,6 +160,14 @@ def check(browser, url, mode):
     assert not errors, errors
     if post:
         assert result["glError"] == 0
+        assert result['center']==0 and 50 < result['beads'] < 4000
+        assert result['changed']>50 and result['headlamp'][0]>result['headlamp'][1]==0
+        dark, wide, spot, blocked = result['cones']
+        assert dark < wide < spot and blocked < spot and result['wall']==0
+        dark, wide, spot = result['side']
+        assert wide > dark and wide > spot
+        raw, auto, manual = result['contrast']
+        assert raw==auto and manual<raw*.7
         core, edge, outer, _, floor = result["glow"]
         assert core > edge > floor and edge >= outer
         assert result["ramp"] == sorted(result["ramp"])

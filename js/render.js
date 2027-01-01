@@ -2,6 +2,7 @@ import { reflections } from './reflections.js';
 // render.js — renderer, post-processing, building shadow cascade, quality presets
 import { THREE, G, V3, SHADE } from './core.js';
 import { pixelRatio } from './mobile.js';
+import { shaftShader, lensShader, WetLens } from './optics.js';
 import { depthOnly } from './mem.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
@@ -21,9 +22,16 @@ export class Render {
     this.software=/swiftshader|llvmpipe|softpipe|software rasterizer/i.test(
       gl.getParameter(debug ? debug.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
     this.scene = new THREE.Scene(); this.scene.fog = new THREE.FogExp2(0x9fb0c0, .0001); this.cam = new THREE.PerspectiveCamera(60, 1, .3, 16000); this.cam.layers.enable(5); this.q = q; this.farAt = new V3(1e9, 0, 0);
-    this.final = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: { tDiffuse: { value: null }, tE: { value: null }, tAO: { value: null }, uAO: { value: 0 }, tD: { value: null }, uNF: { value: new THREE.Vector2(.3, 16000) }, uExp: { value: 1 }, uNt: G.uNight, uSnow: G.uSnow, uWet: G.uWet, uRays: {value:0}, uSh: { value: .14 }, uFx: { value: 0 }, uSat: { value: 1.22 }, uT: { value: 0 }, uVig: { value: .055 }, uHurt: { value: 0 }, uFade: { value: 0 }, uWarm: { value: 0 }, uSpeed: { value: 0 }, uReproject:{value:new THREE.Matrix4()}, uShutter:{value:0}, uHaze:{value:0}, uSunS: { value: new V3() }, uRes: { value: new THREE.Vector2(1, 1) } },
+    this.final = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: {
+      uFilm:{value:0}, uClock:{value:0}, uFocus:{value:0}, uAperture:{value:0},
+      uViewRays:{value:new THREE.Matrix3()}, uEye:{value:this.cam.position},
+      uAir:{value:0},uLite:{value:0},uSpot:G.uSpot,
+      uHdP:G.uHdP,uHdD:G.uHdD,uHdS:G.uHdS,uHdRange:G.uHdRange,
+      tDiffuse: { value: null }, tE: { value: null }, tAO: { value: null }, uAO: { value: 0 }, tD: { value: null }, uNF: { value: new THREE.Vector2(.3, 16000) }, uExp: { value: 1 }, uNt: G.uNight, uSnow: G.uSnow, uWet: G.uWet, uRays: {value:0}, uSh: { value: .14 }, uFx: { value: 0 }, uSat: { value: 1.22 }, uT: { value: 0 }, uVig: { value: .055 }, uHurt: { value: 0 }, uFade: { value: 0 }, uWarm: { value: 0 }, uSpeed: { value: 0 }, uReproject:{value:new THREE.Matrix4()}, uShutter:{value:0}, uHaze:{value:0}, uSunS: { value: new V3() }, uRes: { value: new THREE.Vector2(1, 1) } },
       vertexShader: 'varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
       fragmentShader: `varying vec2 vUv; uniform sampler2D tDiffuse,tAO,tD,tE; uniform vec2 uNF; uniform mat4 uReproject; uniform float uShutter,uHaze; uniform float uAO; uniform float uSnow,uWet,uRays,uNt,uSh,uFx,uExp,uSat,uT,uVig,uHurt,uFade,uWarm,uSpeed; uniform vec2 uRes; uniform vec3 uSunS;
+      ${shaftShader}
+      ${lensShader}
       /* the curve of a camera at its standard setting: sunlit mid grey lands on 121, open shade two stops down on 52, a lane three and a half stops down on 24; white rolls off over the last two stops. Part of it follows luminance, so that a blue sky stays blue */
       vec3 film(vec3 x){ const vec3 W=vec3(.2126,.7152,.0722); vec3 v=max(x,0.)/.1345, p=pow(v,vec3(1.35)), a=1.105*p/(p+4.86); float l=dot(v,W), q=pow(l,1.35), f=1.105*q/(q+4.86); vec3 b=v*(f/max(l,1e-5)); float m=max(b.r,max(b.g,b.b)); if(m>1.) b=f<1.?mix(vec3(f),b,(1.-f)/(m-f)):vec3(f); vec3 c=max(mix(b,a,.66),0.); return mix(c,.85+.15*(1.-exp(-(c-.85)/.15)),step(.85,c)); }
       vec3 oetf(vec3 c){ return mix(12.92*c,1.055*pow(max(c,1e-6),vec3(1./2.4))-.055,step(.0031308,c)); }
@@ -85,7 +93,7 @@ export class Render {
           float z=texture2D(tD,vUv).r;
           float dist=uNF.x/max(1.-z*(1.-uNF.x/uNF.y),.000001);
           float scatter=1.-exp(-min(220.,dist)*(.015+uHaze*.048));
-          vec2 dv=(uSunS.xy-vUv)*vec2(.92)/18.; float jj=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715)))); vec2 q=vUv+dv*jj; vec3 ac=vec3(0.); float ww=1.; for(int i=0;i<18;i++){ vec3 s=texture2D(tDiffuse,clamp(q,.001,.999)).rgb; float l=dot(s,vec3(.3,.6,.1)); ac+=min(s,vec3(3.5))*smoothstep(.55,1.9,l)*ww; ww*=.94; q+=dv; } vec2 sd=(uSunS.xy-vUv)*vec2(uRes.x/uRes.y,1.); c+=ac/18.*uSunS.z*.114*mix(.21,1.,sunVisibility)*scatter*exp(-dot(sd,sd)*1.6); } c=max(c+halo,0.)*uExp*texture2D(tE,vec2(.5)).g;
+          vec2 dv=(uSunS.xy-vUv)*vec2(.92)/18.; float jj=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715)))); vec2 q=vUv+dv*jj; vec3 ac=vec3(0.); float ww=1.; for(int i=0;i<18;i++){ vec3 s=texture2D(tDiffuse,clamp(q,.001,.999)).rgb; float l=dot(s,vec3(.3,.6,.1)); ac+=min(s,vec3(3.5))*smoothstep(.55,1.9,l)*ww; ww*=.94; q+=dv; } vec2 sd=(uSunS.xy-vUv)*vec2(uRes.x/uRes.y,1.); c+=ac/18.*uSunS.z*.114*mix(.21,1.,sunVisibility)*scatter*exp(-dot(sd,sd)*1.6); } c=max(wetGlass(focusScene(vUv,c+halo)+beamMist(vUv)),0.)*uExp*texture2D(tE,vec2(.5)).g;
         // Apply white balance in scene-linear space, before highlight compression.
         const vec3 Y=vec3(.2126,.7152,.0722);
         float day=1.-uNt;
@@ -130,7 +138,9 @@ export class Render {
         c*=mix(vec3(1.),vec3(1.05,.89,.69),flare);
         c+=vec3(1.,.67,.35)*flare*(.11+.74*exp(-radius2*200.));
         float v=dot(d,d); c*=1.-v*uVig*1.7; c=mix(c,vec3(.45,.02,.01),uHurt*smoothstep(.05,.45,v)); c=oetf(clamp(c,0.,1.)); float g=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453); c+=(g-.5)*.005; gl_FragColor=vec4(c*(1.-uFade),1.); }` });
-    this.fr = 0; this.setQuality(q);
+    this.lens=new WetLens();
+    this.glass=true;
+    this.rayScale=new THREE.Matrix3(); this.fr = 0; this.setQuality(q);
   }
   setQuality(q) {
     // CPU rasterizers keep multisample, reflection and shadow buffers in system RAM.
@@ -152,7 +162,7 @@ export class Render {
     if(this.rt && this.viewportQ===q && this.vw===w && this.vh===h && this.pr===pr) return;
     this.viewportQ=q; this.vw=w; this.vh=h; this.pr=pr;
     this.r.setPixelRatio(pr); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); const W = Math.round(w * pr), H = Math.round(h * pr);
-    for (const k of ['rt', 'aoA', 'aoB', 'hA', 'hB', 'giA', 'giB', 'cmp']) { this[k] && this[k].dispose(); this[k] = null; } this.fsq = this.fsq || new FullScreenQuad(); this.rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: q.msaa, depthTexture: q.ao || q.taa ? new THREE.DepthTexture(W, H, THREE.UnsignedIntType) : null }); this.final.uniforms.uRes.value.set(W, H);
+    for (const k of ['rt', 'aoA', 'aoB', 'hA', 'hB', 'giA', 'giB', 'cmp']) { this[k] && this[k].dispose(); this[k] = null; } this.fsq = this.fsq || new FullScreenQuad(); this.rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: q.msaa, depthTexture: new THREE.DepthTexture(W, H, THREE.UnsignedIntType) }); this.final.uniforms.uRes.value.set(W, H);
     this.final.uniforms.tAO.value=null; this.final.uniforms.uAO.value=0;
     if (q.ao || q.contact) { const o = { type: THREE.UnsignedByteType, depthBuffer: false }; this.aoA = new THREE.WebGLRenderTarget(W >> 1, H >> 1, o); this.aoB = this.aoA.clone(); this.aoMat = this.aoMat || this.makeAO();
       this.aoMat.uniforms.uContact.value=!!q.contact;
@@ -256,6 +266,17 @@ export class Render {
     u.tD.value=this.rt.depthTexture;
     u.uNF.value.set(c.near,c.far);
     u.uHaze.value=Math.min(1,G.uWet.value*.3+G.uFogD.value.x*110);
+    u.uFilm.value=this.lens.update(dt,G.uRain.value,this.glass);
+    u.uClock.value=this.lens.clock;
+    u.uAperture.value=H*.019*Math.min(3,60/c.fov);
+    u.uAir.value=Math.min(1.25,Math.max(0,G.uFogD.value.x-.00013)*520+G.uRain.value*.62+G.uSnow.value*.07+.022);
+    u.uLite.value=+(!!this.q.pixels || !T);
+    if(G.uHdP.value.w>.001){
+      if(!T) c.updateMatrixWorld();
+      // Columns are the two half-extents of the near plane at 1 m, and forward.
+      const m=c.projectionMatrix.elements;
+      u.uViewRays.value.setFromMatrix4(c.matrixWorld).multiply(this.rayScale.set(1/m[0],0,0,0,1/m[5],0,0,0,-1));
+    }
     u.uShutter.value=0;
     if (T && this.hN>0 && !still && u.uSpeed.value>.01 && dt>0 && dt<.08) {
       // Use the unjittered camera so stationary edges do not shimmer.

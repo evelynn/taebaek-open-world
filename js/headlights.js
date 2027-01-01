@@ -37,8 +37,8 @@ export class Headlights {
   constructor() { this.slots = G.uCarP.value.map(()=>({car:null, weight:0})); }
   update(list, eye, dt) {
     const own = G.uHdP.value;
-    if (G.uNight.value < .01) return;
     if (own.w > 0) mask(G.uHdRange.value,own,G.uHdD.value,list,list.find(v=>v.player),dt);
+    if (G.uNight.value < .01) return;
     const nearby = [];
     for (const v of list) {
       if (!v.lights || v.player) continue;

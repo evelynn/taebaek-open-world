@@ -130,12 +130,12 @@ test('traffic spray follows both wheel positions, respects reverse gear, precipi
   assert.equal(spray.visible,false);
   G.uWet.value=1;
   spray.update([vehicle],cam);
-  assert.equal(spray.geometry.instanceCount,96);
+  assert.equal(spray.geometry.instanceCount,224);
   assert.ok(Math.abs(hub.getZ(0)+1.4)<1e-5 && hub.getX(0)<0 && hub.getX(1)>0);
   spray.update([{...vehicle,fw:-10}],cam);
   assert.ok(hub.getZ(0)>1.3 && axis.getY(0)<0);
   spray.update(Array(30).fill(vehicle),cam,10);
-  assert.equal(spray.geometry.instanceCount,480);
+  assert.equal(spray.geometry.instanceCount,1120);
   spray.update(Array(30).fill(vehicle),cam);
   assert.equal(spray.geometry.instanceCount,hub.count*hub.meshPerAttribute);
   spray.update([{...vehicle,parked:true},{...vehicle,sp:0},{...vehicle,x:50},{...vehicle,y:1}],cam);

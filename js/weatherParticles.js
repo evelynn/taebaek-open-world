@@ -1,4 +1,5 @@
 // Stable prefixes let weather fade without regenerating or uploading particle buffers.
+import { lightInAir,sprayVertex,sprayFragment } from './optics.js';
 import { THREE, G, clamp, rng } from './core.js';
 
 export function weatherBudget(q) {
@@ -9,6 +10,7 @@ export function weatherBudget(q) {
 }
 
 const vertex = `
+${lightInAir}
 attribute vec4 o;
 uniform float uTime,uAmt,uFlake,uNight,uWind,uExtent,uLimit;
 uniform vec4 uLampB;
@@ -70,6 +72,7 @@ void main() {
     if(w>.002) lamp=(vec3(1.,.74,.44)*t.r+vec3(.83,.94,1.)*t.g)
                     *.12*uNight*(1.-smoothstep(-1.5,.6,world.y-t.a/w));
   }
+  if(uHdP.w>.001) lamp+=vec3(1.,.85,.64)*min(2.,inBeam(rel+(cameraPosition-uHdP.xyz))*3.4);
   gl_Position=projectionMatrix*vec4(eye,1.);
 }`;
 const fragment = `
@@ -139,6 +142,7 @@ export class RainImpacts extends THREE.Mesh {
     super(g,new THREE.ShaderMaterial({
       uniforms:{...G,reach:{value:8}},transparent:true,depthWrite:false,
       vertexShader:`
+        ${sprayVertex}
         attribute vec4 hit;
         uniform float uTime,uRain,reach;
         varying float alpha,ring;
@@ -157,6 +161,7 @@ export class RainImpacts extends THREE.Mesh {
           }
           rel.xz+=vec2(.25,-.22)*(seed-.5);
           local=position.xy;
+          lightDrop(rel);
           if(ring>.5) {
             rel.xz+=vec2(position.x,-position.y)*(.042+.263*t);
             rel.y+=.012;
@@ -170,23 +175,25 @@ export class RainImpacts extends THREE.Mesh {
           rel.y+=.014+t*(life-t)*(.18+.22*seed);
           vec3 eye=mat3(viewMatrix)*rel;
           eye.xy+=position.xy*vec2(.014,.026)*(.84+.62*seed);
-          alpha=(1.-t/life)*(1.-smoothstep(reach*.52,reach,dist))*.84;
+          alpha=smoothstep(0.,.11,t)*(1.-t/life)*(1.-smoothstep(reach*.52,reach,dist))*.84;
           gl_Position=projectionMatrix*vec4(eye,1.);
         }`,
       fragmentShader:`
+        ${sprayFragment}
         uniform vec3 uFogA;
         uniform float uNight;
         varying float alpha,ring;
         varying vec2 local;
         void main(){
-          float a=alpha*(1.-smoothstep(.035,.25,dot(local,local)));
+          vec4 drop=waterBead(local*2.,uFogA*1.48+vec3(.25,.28,.31)*(1.-.72*uNight),alpha,ring);
+          float a=drop.a;
           if(ring>.5){
             float r=length(local);
             float line=max(.024,fwidth(r)*.72);
             a=alpha*(1.-smoothstep(.0,line,abs(r-.40))+.43*(1.-smoothstep(0.,line,abs(r-.26))))*min(1.,.06/line);
           }
           if(a<.012) discard;
-          gl_FragColor=vec4(uFogA*1.48+vec3(.25,.28,.31)*(1.-.72*uNight),a);
+          gl_FragColor=vec4(drop.rgb,a);
         }`
     }));
     this.frustumCulled=false;

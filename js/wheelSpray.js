@@ -1,8 +1,9 @@
 // Each repeated attribute describes a rear contact patch. The GPU scatters
 // a fan of ballistic droplets and a softer trail from that patch in one pass.
+import { sprayVertex,sprayFragment } from './optics.js';
 import { THREE as T,G,clamp } from './core.js';
 
-const tracks=32, particles=48;
+const tracks=32, particles=112;
 export class WheelSpray extends T.Mesh {
   constructor(){
     const g=new T.InstancedBufferGeometry();
@@ -15,37 +16,54 @@ export class WheelSpray extends T.Mesh {
     super(g,new T.ShaderMaterial({
       uniforms:G,transparent:true,depthWrite:false,
       vertexShader:`
+        ${sprayVertex}
         attribute vec4 hub,axis;
         uniform float uTime;
         varying vec2 uvSpray;
-        varying float strength;
+        varying float strength,veil;
         void main(){
-          float i=mod(float(gl_InstanceID),48.);
+          float i=mod(float(gl_InstanceID),${particles}.);
           float seed=fract(i*.61803399+hub.w);
           float p=fract(seed*17.93), q=fract(seed*7.76);
-          float mist=step(39.,i);
+          float mist=step(${particles-14}.,i);
+          float lift=fract((seed+.27)*(seed+.83)*49.3);
           float t=fract(uTime*(2.3+1.9*q)+seed);
-          float age=t*(.19+.17*p+.16*mist);
+          veil=mist;
+          float upward=.86+lift*1.92+mist*.34;
+          float age=t*min(.19+.17*p+.17*mist,upward/4.9);
           vec3 pos=hub.xyz;
           vec2 lateral=vec2(axis.y,-axis.x)*axis.z;
-          pos.xz+=lateral*(.13*(q-.5)+age*(.26+1.17*p))-axis.xy*(.14+age*(1.2+axis.w*6.)*(.72+q));
-          pos.y+=.035+age*(1.5+q*.88-4.9*age+mist*.51);
+          pos.xz+=lateral*(.13*(q-.5)+age*(.05+1.92*p))-axis.xy*(.14+age*(1.2+axis.w*6.)*(.72+q));
+          pos.y+=.035+age*(upward-4.9*age);
+          lightDrop(pos-cameraPosition);
           vec4 eye=viewMatrix*vec4(pos,1.);
-          float size=mix(.019+.019*p,.26+t*.49,mist);
-          eye.xy+=position.xy*vec2(size,size*(1.55-mist*.77));
-          strength=(1.-t)*(1.-smoothstep(14.,33.,-eye.z))*smoothstep(.6,1.5,-eye.z)*axis.w*mix(.76,.115,mist);
+          float size=mix(.005+.013*p*p,.25+t*.59,mist);
+          // Slant the spray along the projected ballistic velocity.
+          vec3 vel=vec3(-axis.x*(1.2+axis.w*6.),upward-9.8*age,-axis.y*(1.2+axis.w*6.));
+          vec2 tangent=(mat3(viewMatrix)*vel).xy;
+          vec2 dir=tangent*inversesqrt(max(.0001,dot(tangent,tangent)));
+          vec2 streak=dir*position.y*(size+.0016*length(tangent))+vec2(dir.y,-dir.x)*position.x*size;
+          eye.xy+=mix(streak,position.xy*size*vec2(1.35,.65),mist);
+          strength=(1.-t)*(1.-smoothstep(14.,33.,-eye.z))*smoothstep(.6,1.5,-eye.z)*axis.w*mix(.64,.065,mist);
           uvSpray=position.xy;
           gl_Position=projectionMatrix*eye;
         }`,
       fragmentShader:`
+        ${sprayFragment}
         uniform vec3 uFogA;
         uniform float uNight,uSnow;
         varying vec2 uvSpray;
-        varying float strength;
+        varying float strength,veil;
         void main(){
-          float a=strength*(1.-smoothstep(.0,.245,dot(uvSpray,uvSpray)));
-          if(a<.005) discard;
-          gl_FragColor=vec4(uFogA*1.19+vec3(.21,.23,.24)*(1.-.83*uNight)*(1.+uSnow),a);
+          vec3 base=uFogA*1.19+vec3(.21,.23,.24)*(1.-.83*uNight)*(1.+uSnow);
+          vec4 drop=waterBead(uvSpray*2.,base,strength,max(veil,uSnow));
+          if(veil>.5){
+            vec2 q=uvSpray*2.;
+            float f=sin(q.x*11.+q.y*4.)*sin(q.y*14.-q.x*3.);
+            drop.a*=.74+.26*f;
+          }
+          if(drop.a<.005) discard;
+          gl_FragColor=drop;
         }`
     }));
     this.frustumCulled=false;

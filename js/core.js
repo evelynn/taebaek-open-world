@@ -1,4 +1,5 @@
 // core.js — shared uniforms, shader chunks, material factory, noise textures, small maths
+import { beamProfile } from './optics.js';
 import * as THREE from 'three';
 import { thin, share, broad } from './lod.js';
 export { THREE };
@@ -19,7 +20,7 @@ export const G = {
   uDet: { value: null }, uSky: { value: null }, uSkyB: { value: new THREE.Vector4() }, uLandT: { value: null }, uVeg: { value: null }, uFx: { value: 1 }, uClr: { value: 1 }, uTwi: { value: 0 },
   uLampT: { value: null }, uLampB: { value: new THREE.Vector4(0, 0, 1, 1) },
   uHdP: { value: new THREE.Vector4(0,0,0,0) }, uHdD: { value: new V3(0, 0, 1) }, uHdS: { value: new V3(1, 0, 0) }, uLan: { value: new THREE.Vector4(0,0,0,0) },
-  uHdRange: { value: new V3(46,46,46) },
+  uSpot: { value: 0 }, uHdRange: { value: new V3(46,46,46) },
   uCarP: { value: Array.from({length:4},()=>new THREE.Vector4(0,0,0,0)) },
   uCarD: { value: Array.from({length:4},()=>new V3()) },
   uCarRange: { value: Array.from({length:4},()=>new V3(46,46,46)) },
@@ -135,12 +136,7 @@ vec3 wallBounce(vec3 p,vec3 n,float open){ if(uNight>.9||uSunDir.y<0.) return ve
 /* the player's own headlamps, with a dipped cut-off, and a hand lantern */
 uniform vec3 uHdRange,uCarRange[4],uCarD[4];
 uniform vec4 uCarP[4];
-float beamMask(vec3 v, vec3 dir, vec3 extent) {
-  float f = dot(dir,v);
-  float side = dot(v.xz,vec2(dir.z,-dir.x))/max(.1,f);
-  float reach = mix(extent.y,side<0.?extent.x:extent.z,smoothstep(0.,.25,abs(side)));
-  return (1.-smoothstep(reach,reach+1.2,f))*(1.-smoothstep(32.,46.,f));
-}
+${beamProfile}
 float lowBeam(vec3 v,vec3 n,vec3 dir,vec3 right) {
   float r2 = dot(v,v);
   vec3 ray = v*inversesqrt(max(.001,r2));
@@ -167,7 +163,7 @@ vec3 ownLight(vec3 p,vec3 n){
       vec3 v=p-uHdP.xyz;
       float r2=max(.001,dot(v,v));
       vec3 ray=v*inversesqrt(r2);
-      power=uHdP.w*max(0.,dot(n,-ray))*smoothstep(.86,.987,dot(ray,uHdD))
+      power=uHdP.w*max(0.,dot(n,-ray))*torchProfile(dot(ray,uHdD))
             *beamMask(v,uHdD,uHdRange)*240./(r2+2.);
     }else power=headlights(p,n,uHdP,uHdD,uHdRange);
   }
