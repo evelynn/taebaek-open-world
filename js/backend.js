@@ -35,7 +35,7 @@ export async function setupRenderer(app){
       timer=setTimeout(()=>reject(Error('WebGPU timeout')),7000);
     })]);
     app.backendStatus='WebGPU · 3D 장면';
-    app.gpu.onFailure=error=>fallback(app,error);
+
   }catch(error){
     pending?.then(g=>g.dispose(),()=>{});
     fallback(app,error);
@@ -43,10 +43,12 @@ export async function setupRenderer(app){
 }
 export function fallback(app,error){
   console.warn('WebGPU unavailable, restoring WebGL 2',error);
+  const wasNative=!!app.gpu;
   app.gpu?.dispose();
   app.gpu=null;
   app.backendStatus='WebGL 2 · WebGPU 초기화 또는 실행 실패';
   const status=document.getElementById('renderer-state');
   if(status)status.textContent=app.backendStatus;
+  if(wasNative){app.display=null;app.restoreGL?.();}
   if(app.displayStarted&&!app.display)app.startDisplay();
 }

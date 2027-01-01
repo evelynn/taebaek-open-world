@@ -43,8 +43,14 @@ vec3 forestTint(float n,float m){ // n: species patches, m: small variation
   vec3 sp=mix(${glc('#56702f')},${glc('#8fa04a')},m), su=mix(${glc('#273c22')},${glc('#465b33')},m), au=mix(mix(${glc('#6c4125')},${glc('#b78539')},m),mix(${glc('#733725')},${glc('#a95230')},m),smoothstep(.45,.7,n*.6+m*.4)), wi=mix(${glc('#4a3f36')},${glc('#6c5d50')},m);
   vec3 dec=sp*uSeason.x+su*uSeason.y+au*uSeason.z+wi*uSeason.w; return mix(pine,dec,smoothstep(.40,.50,n)); }`;
 export class Terrain {
+  restoreGL(renderer,q){
+    const [ht,nt]=heightTextures();
+    this.U.uH.value=ht;
+    this.U.uNrm.value=this.nt=nt;
+    this.U.uSdf.value=this.sdf=bakeSDF(renderer,q.sdf);
+  }
   constructor(scene, renderer, q) {
-    this.sdf = bakeSDF(renderer, q.sdf); const [ht, nt] = heightTextures(), land = landTexture(); this.land = land; this.nt = nt; G.uLandT.value = land;
+    this.sdf = renderer.isNativeGPU?null:bakeSDF(renderer, q.sdf); const [ht, nt] = renderer.isNativeGPU?[null,null]:heightTextures(), land = landTexture(); this.land = land; this.nt = nt; G.uLandT.value = land;
     const U = { uH: { value: ht }, uNrm: { value: nt }, uSdf: { value: this.sdf }, uLand: { value: land }, uVeg: G.uVeg }; this.U = U;
     const mat = std({ color: 0xffffff, roughness: 1, metalness: 0 }, { uniforms: U, key: 'terrain', reflectivity: 'smoothstep(.20,.85,uWet)*(1.-smoothstep(.085,.39,material.roughness))', snow: false,
       vhead: `uniform sampler2D uH; attribute vec3 iOff; uniform vec4 uWorld; varying float vSk;`, 
@@ -56,7 +62,7 @@ uniform sampler2D uNrm,uSdf,uLand,uVeg;` + FOREST + `
       color: `{
       vec2 wp=vWP.xz; vec2 tu=(wp-uWorld.xy)/uWorld.zw; float dist=distance(vWP,cameraPosition); float near=1.-smoothstep(25.,70.,dist), mid=1.-smoothstep(90.,260.,dist);
       vec4 sd=texture2D(uSdf,tu); if(sd.g<0. && sd.r>0.35) discard;
-      ${nt.format===THREE.RGFormat ?
+      ${(nt ? nt.format===THREE.RGFormat : W.lowq) ?
         'vec2 slopeXZ=texture2D(uNrm,tu).rg*2.-1.; vec3 N=normalize(vec3(slopeXZ.x,sqrt(max(.0001,1.-dot(slopeXZ,slopeXZ))),slopeXZ.y));' :
         'vec3 N=normalize(texture2D(uNrm,tu).xyz*vec3(2.,1.,2.)-vec3(1.,0.,1.));'} 
       vec4 land=texture2D(uLand,tu);

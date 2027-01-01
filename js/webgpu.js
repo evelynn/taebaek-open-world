@@ -1,3 +1,4 @@
+import { GpuPost } from './gpuPost.js';
 // Native 3D renderer. Keep Three.js for simulation, culling and source assets.
 // No WebGL colour buffer or pixel readback is used to render this view.
 import {mat4} from '../vendor/wgpu-matrix/wgpu-matrix-3.4.0.js';
@@ -5,7 +6,7 @@ import {THREE as T,G} from './core.js';
 import {W} from './world.js';
 import {shader} from './worldWGSL.js';
 
-const stride=44, itemSize=24, MAX=128*1024;
+const stride=44, itemSize=24, MAX=65536;
 const layout={arrayStride:stride,attributes:[
   {shaderLocation:0,offset:0,format:'float32x3'},
   {shaderLocation:1,offset:12,format:'snorm8x4'},
@@ -13,6 +14,28 @@ const layout={arrayStride:stride,attributes:[
   {shaderLocation:3,offset:20,format:'float32x2'},
   {shaderLocation:4,offset:28,format:'float32x4'}
 ]};
+// Joints and blend weights never change when a pose changes. The last
+// two attributes are the calibrated side and rear projections of the hiker.
+const skinLayout={arrayStride:32,attributes:[
+  {shaderLocation:5,offset:0,format:'uint8x4'},
+  {shaderLocation:6,offset:4,format:'unorm8x4'},
+  {shaderLocation:7,offset:8,format:'float32x4'},
+  {shaderLocation:8,offset:24,format:'float32x2'}
+]};
+export function rigData(a){
+  const data=new ArrayBuffer(a.position.count*32);
+  const b=new Uint8Array(data),f=new Float32Array(data);
+  for(let i=0;i<a.position.count;i++){
+    const j=i*32;
+    for(let k=0;k<4;k++){
+      b[j+k]=a.skinIndex.getComponent(i,k);
+      b[j+4+k]=Math.round(a.skinWeight.getComponent(i,k)*255);
+      if(a.tailUV)f[8*i+2+k]=a.tailUV.getComponent(i,k);
+    }
+    if(a.viewMix){f[8*i+6]=a.viewMix.getX(i);f[8*i+7]=a.viewMix.getY(i);}
+  }
+  return data;
+}
 const blend={color:{srcFactor:'src-alpha',dstFactor:'one-minus-src-alpha'},
   alpha:{srcFactor:'one',dstFactor:'one-minus-src-alpha'}};
 const vec=new T.Vector3(),normal=new T.Vector3();
@@ -20,7 +43,7 @@ const kinds={terrain:1,far:2,farS:2,facade:3,carbody:4,carwheel:5,walk:6,fern:7,
 const skip=new Set(['grass','blob','shadow']);
 const colours={soil:0x706454,gutter:0x756f66,rwall:0x958e83,redkerb:0xa24c41,
   turf:0x55742a,polec:0x9c9996,wall1:0xa19383,weldmesh:0x475054,lotpath:0x84786d};
-const tint=new T.Color();
+const tint=new T.Color(),identityMatrix=new T.Matrix4();
 function kind(k){
   return kinds[k]??(k.startsWith('fol')?7:k.startsWith('water')?8:0);
 }
@@ -30,10 +53,10 @@ export function vertices(o,k){
   const a=o.geometry.attributes,p=a.position,n=a.normal,uv=k===3?a.aU:k===9?a.aQ:a.uv;
   const buf=new ArrayBuffer(p.count*stride),u=new Uint8Array(buf),f=new Float32Array(buf);
   const c=k===9?a.aC:a.color||a.aCo,square=c?.normalized&&c.itemSize===4;
-  if(o.isSkinnedMesh)o.skeleton.update();
+
   for(let i=0,j=0,b=0;i<p.count;i++,j+=11,b+=stride){
     vec.fromBufferAttribute(p,i);
-    if(o.isSkinnedMesh)o.applyBoneTransform(i,vec);
+
     vec.toArray(f,j);
     if(n)normal.fromBufferAttribute(n,i).normalize();else normal.set(0,1,0);
     u[b+12]=Math.round(normal.x*127);
@@ -93,6 +116,8 @@ export class GpuWorld{
   }
   constructor(app,d){
     this.app=app;this.d=d;
+    this.isNativeGPU=true;
+    this.info={render:{},memory:{textures:0,geometries:0}};
     this.canvas=document.createElement('canvas');
     this.canvas.id='gpu-world';
     this.canvas.setAttribute('aria-hidden','true');
@@ -101,12 +126,26 @@ export class GpuWorld{
     this.ctx.configure({device:d,format:this.format,alphaMode:'opaque'});
     this.cache=new Map();this.textures=new Map();
     this.data=new Float32Array(MAX*itemSize);
-    this.uniforms=new Float32Array(80);
+    this.uniforms=new Float32Array(152);
     this.sun=new T.OrthographicCamera(-40,40,40,-40,.2,280);
     this.focus=new T.Vector3();
-    this.frustum=new T.Frustum();this.matrix=new T.Matrix4();
+    this.lightFrustum=new T.Frustum();this.lightVP=new T.Matrix4();
+    this.bounds=new T.Sphere();this.frustum=new T.Frustum();this.matrix=new T.Matrix4();
     this.clock=0;
+    this.frameList=[];this.poseOffsets=new Map();
+    this.lastEye=new T.Vector3(1e8,0,0);
+    this.lastLight=new T.Vector3();
+    this.lastFacing=new T.Quaternion();
+    this.shadowAge=100;
+    this.inFlight=0;
+    this.shadowMatrix=new Float32Array(16);
   }
+  setSize(w,h){
+    const el=this.domElement;
+    if(el.width!==w)el.width=Math.max(1,w);
+    if(el.height!==h)el.height=Math.max(1,h);
+  }
+  getDrawingBufferSize(target){return target.set(this.domElement.width,this.domElement.height);}
   fail(message){
     if(this.stopped||this.error)return;
     this.error=Error(message);
@@ -115,8 +154,9 @@ export class GpuWorld{
   dispose(){
     if(this.stopped)return;
     this.stopped=true;
+    this.post?.dispose();
     this.canvas.remove();this.ctx.unconfigure();
-    this.app.r.domElement.classList.remove('gpu-source');
+    this.domElement?.classList.remove('gpu-source');
     this.d.destroy();this.cache.clear();this.textures.clear();
   }
   async init(){
@@ -127,8 +167,10 @@ export class GpuWorld{
     const common=this.common=d.createBindGroupLayout({entries:[
       {binding:0,visibility:V|F,buffer:{}},
       {binding:1,visibility:V,buffer:{type:'read-only-storage'}},
-      {binding:2,visibility:V,texture:{sampleType:'unfilterable-float'}},
-      {binding:3,visibility:F,sampler:{}},{binding:4,visibility:F,texture:{}},{binding:5,visibility:F,texture:{}}
+      {binding:2,visibility:V|F,texture:{sampleType:'unfilterable-float'}},
+      {binding:3,visibility:F,sampler:{}},{binding:4,visibility:F,texture:{}},{binding:5,visibility:F,texture:{}},
+      {binding:6,visibility:V,buffer:{type:'read-only-storage'}},
+      {binding:7,visibility:F,texture:{}}
     ]});
     const tex=this.tex=d.createBindGroupLayout({entries:[{binding:0,visibility:F,texture:{}}]});
     const lighting=d.createBindGroupLayout({entries:[
@@ -141,34 +183,60 @@ export class GpuWorld{
       {binding:0,resource:this.shadow.createView()},
       {binding:1,resource:d.createSampler({compare:'less-equal',magFilter:'linear',minFilter:'linear'})}
     ]});
-    this.shadowPipeline=await d.createRenderPipelineAsync({
+    const makeDepth=skin=>d.createRenderPipelineAsync({
       layout:d.createPipelineLayout({bindGroupLayouts:[common]}),
-      vertex:{module:code,entryPoint:'depth',buffers:[layout]},
+      vertex:{module:code,entryPoint:skin?'skinDepth':'depth',buffers:skin?[layout,skinLayout]:[layout]},
       depthStencil:{format:'depth24plus',depthCompare:'less-equal',depthWriteEnabled:true,depthBias:2,depthBiasSlopeScale:1.6}
     });
     const pipelineLayout=d.createPipelineLayout({bindGroupLayouts:[common,tex,lighting]});
-    this.weather=await d.createRenderPipelineAsync({
+    const weather=format=>d.createRenderPipelineAsync({
       layout:pipelineLayout,vertex:{module:code,entryPoint:'drops'},
-      fragment:{module:code,entryPoint:'flake',targets:[{format:this.format,blend}]},
+      fragment:{module:code,entryPoint:'flake',targets:[{format,blend}]},
       depthStencil:{format:'depth24plus',depthCompare:'less-equal',depthWriteEnabled:false}
     });
-    const make=(sky,alpha)=>d.createRenderPipelineAsync({
+    const make=(sky,alpha,skin,format)=>d.createRenderPipelineAsync({
       layout:pipelineLayout,
-      vertex:{module:code,entryPoint:sky?'background':'vertex',buffers:sky?[]:[layout]},
-      fragment:{module:code,entryPoint:sky?'atmosphere':'surface',targets:[{format:this.format,blend:alpha?blend:undefined}]},
+      vertex:{module:code,entryPoint:sky?'background':skin?'skinVertex':'vertex',buffers:sky?[]:skin?[layout,skinLayout]:[layout]},
+      fragment:{module:code,entryPoint:sky?'atmosphere':'surface',targets:[{format,blend:alpha?blend:undefined}]},
       primitive:{topology:'triangle-list',cullMode:'none'},
       depthStencil:{format:'depth24plus',depthCompare:'less-equal',depthWriteEnabled:!sky&&!alpha}
     });
-    [this.sky,this.solid,this.alpha]=await Promise.all([make(true,false),make(false,false),make(false,true)]);
+    const variants=async format=>{
+      const [sky,solid,alpha,skinned,skinAlpha,rain]=await Promise.all([
+        make(true,false,false,format),make(false,false,false,format),make(false,true,false,format),
+        make(false,false,true,format),make(false,true,true,format),weather(format)]);
+      return {sky,solid,alpha,skinned,skinAlpha,rain};
+    };
+    this.post=new GpuPost(this);
+    [this.direct,this.linear,this.shadowPipeline,this.skinShadow]=await Promise.all([
+      variants(this.format),variants('rgba16float'),makeDepth(false),makeDepth(true),this.post.init()]);
   }
   setup(){
     const d=this.d;
+    // Store all distant trees once. 32 static bytes per tree instead
+    // of expanding and transferring 96 bytes every animation frame.
+    let treeCount=0;
+    this.treeOffsets=new WeakMap();
+    const cells=[];
+    this.app.scene.traverse(o=>{
+      if(o.material?.customProgramCacheKey?.()!=='imp')return;
+      const g=o.geometry;
+      this.treeOffsets.set(g,treeCount);
+      cells.push(g);treeCount+=g.attributes.a0.count;
+    });
+    const forest=d.createBuffer({size:Math.max(32,treeCount*32),usage:GPUBufferUsage.STORAGE,mappedAtCreation:true});
+    const trees=new Float32Array(forest.getMappedRange());
+    for(const g of cells)trees.set(g.attributes.a0.data.array,this.treeOffsets.get(g)*8);
+    forest.unmap();
     this.scene=d.createBuffer({size:this.uniforms.byteLength,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
     this.items=d.createBuffer({size:this.data.byteLength,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST});
     const h=d.createTexture({size:[W.nx,W.nz],format:'r32float',usage:GPUTextureUsage.COPY_DST|GPUTextureUsage.TEXTURE_BINDING});
     d.queue.writeTexture({texture:h},W.H,{bytesPerRow:W.nx*4},[W.nx,W.nz]);
     const map=streetMap(d),roads=this.upload(map,false);
     map.width=map.height=1;
+    const lamps=G.uLampT.value.image;
+    this.lamps=d.createTexture({size:[lamps.width,lamps.height],format:'rgba16float',
+      usage:GPUTextureUsage.COPY_DST|GPUTextureUsage.TEXTURE_BINDING});
     const urban=W.urban;
     const cover=d.createTexture({size:[urban.w,urban.h],format:'rgba8unorm',usage:imageUsage()});
     d.queue.writeTexture({texture:cover},urban.d,{bytesPerRow:urban.w*4},[urban.w,urban.h]);
@@ -176,7 +244,7 @@ export class GpuWorld{
       {binding:0,resource:{buffer:this.scene}},{binding:1,resource:{buffer:this.items}},
       {binding:2,resource:h.createView()},
       {binding:3,resource:d.createSampler({magFilter:'linear',minFilter:'linear',addressModeU:'repeat',addressModeV:'repeat'})},
-      {binding:4,resource:roads.createView()},{binding:5,resource:cover.createView()}
+      {binding:4,resource:roads.createView()},{binding:5,resource:cover.createView()},{binding:6,resource:{buffer:forest}},{binding:7,resource:this.lamps.createView()}
     ]});
     const blank=d.createTexture({size:[1,1],format:'rgba8unorm',usage:imageUsage()});
     d.queue.writeTexture({texture:blank},new Uint8Array([255,255,255,255]),{},[1,1]);
@@ -214,13 +282,14 @@ export class GpuWorld{
   geometry(o,k){
     const g=o.geometry,a=g.attributes;
     let entry=this.cache.get(g);
-    const version=a.position.version+':'+a.uv?.version+':'+a.normal?.version+':'+a.color?.version;
+    const pv=a.position.version,uv=a.uv?.version,nv=a.normal?.version,cv=a.color?.version;
     if(!entry){
-      entry={v:this.buffer(vertices(o,k),GPUBufferUsage.VERTEX),version};
+      entry={v:this.buffer(vertices(o,k),GPUBufferUsage.VERTEX),pv,uv,nv,cv};
+      if(o.isSkinnedMesh)entry.rig=this.buffer(rigData(a),GPUBufferUsage.VERTEX);
       this.cache.set(g,entry);
-    }else if(version!==entry.version || o.isSkinnedMesh){
+    }else if(pv!==entry.pv||uv!==entry.uv||nv!==entry.nv||cv!==entry.cv){
       this.d.queue.writeBuffer(entry.v,0,vertices(o,k));
-      entry.version=version;
+      entry.pv=pv;entry.uv=uv;entry.nv=nv;entry.cv=cv;
     }
     if(g.index && (entry.index!==g.index||entry.iv!==g.index.version)){
       entry.i?.destroy();
@@ -234,14 +303,15 @@ export class GpuWorld{
   }
   sweep(){
     for(const [g,e] of this.cache)if(this.clock-e.last>150){
-      e.v.destroy();e.i?.destroy();this.cache.delete(g);
+      e.v.destroy();e.i?.destroy();e.rig?.destroy();this.cache.delete(g);
     }
     for(const [m,e] of this.textures)if(this.clock-e.last>150){
       e.texture.destroy();this.textures.delete(m);
     }
   }
-  collect(scene,camera){
-    const list=[],a=this.data,model=new T.Matrix4();
+  collect(scene,camera,refresh){
+    const list=this.frameList,a=this.data,model=new T.Matrix4();
+    list.length=0;this.poseOffsets.clear();
     let offset=0;
     scene.traverseVisible(o=>{
       if(!o.isMesh||!camera.layers.test(o.layers)||!o.material?.visible||Array.isArray(o.material))return;
@@ -251,7 +321,26 @@ export class GpuWorld{
       if(skip.has(key)||g.isInstancedBufferGeometry&&k!==1&&k!==10)return;
       const count=o.isInstancedMesh?o.count:k===1?g.instanceCount:k===10?Math.min(g.instanceCount,attr.a0.count):1;
       if(!count || o.frustumCulled&&!this.frustum.intersectsObject(o))return;
-      if(k===10 && offset+count>MAX/2)return;
+      if(k===10){
+        const start=this.treeOffsets.get(g);
+        if(start!==undefined)list.push({shadow:false,mesh:this.geometry(o,k),map:this.blank,
+          size:6,start:0,count,offset:MAX+start,alpha:false,order:5});
+        return;
+      }
+      let pose;
+      if(o.isSkinnedMesh){
+        const sk=o.skeleton;
+        pose=this.poseOffsets.get(sk);
+        if(pose===undefined){
+          // The engine binds its actors with the identity bind matrix.
+          // boneMatrices already include the current world transforms.
+          sk.update();
+          pose=offset;this.poseOffsets.set(sk,offset);
+          if(offset+sk.bones.length>MAX)throw Error('GPU bone budget');
+          for(let j=0;j<sk.bones.length;j++)
+            a.set(sk.boneMatrices.subarray(j*16,j*16+16),offset++*itemSize);
+        }
+      }
       if(offset+count>MAX)throw Error('WebGPU instance budget exceeded');
       const start=g.drawRange.start;
       const size=Math.min(g.drawRange.count,(g.index?.count??attr.position.count)-start);
@@ -259,50 +348,97 @@ export class GpuWorld{
       const mesh=this.geometry(o,k),map=this.texture(o.userData.signTexture?.value??m.map);
       const col=colours[key]?tint.setHex(colours[key]):m.color;
       const color=o.instanceColor,matrices=o.instanceMatrix?.array;
+      const identity=matrices && o.matrixWorld.equals(identityMatrix);
+      const emit=/^(glow|bulb|sign|board|rsign2)/.test(key)?G.uNight.value*.9:0;
+      const rough=k===4?.45:(1-(m.roughness??1))*.34;
+      const shadow=k!==1 && k!==2 && k!==7 && !m.transparent && o.name!=='close-tyres' && (o.castShadow || k===3 || k===4 || k===5 || o.isSkinnedMesh);
+      // Pack visible instances first. Off-screen casters only need a slot
+      // during depth updates and never run through the main colour pass.
+      const cull=matrices && count>1 && size>=36 && k!==7;
+      if(cull && !g.boundingSphere)g.computeBoundingSphere();
+      let visible=0,hidden=0;
       for(let i=0;i<count;i++){
-        const j=(offset+i)*itemSize;
+        let show=true;
+        if(cull){
+          model.fromArray(matrices,i*16);
+          if(!identity)model.premultiply(o.matrixWorld);
+          const sphere=this.bounds.copy(g.boundingSphere).applyMatrix4(model);
+          sphere.radius+=.35;
+          show=this.frustum.intersectsSphere(sphere);
+          if(!show && !(shadow && refresh && this.lightFrustum.intersectsSphere(sphere)))continue;
+        }
+        const j=(offset+(show?visible++:count-1-hidden++))*itemSize;
         if(k===1){
           model.identity();model.setPosition(attr.iOff.getX(i),attr.iOff.getY(i),attr.iOff.getZ(i));
           model.toArray(a,j);
-        }else if(k===10){
-          const tree=attr.a0,h=tree.getW(i);
-          model.makeScale(h*attr.a1.getY(i),h,1);
-          model.setPosition(tree.getX(i),tree.getY(i),tree.getZ(i)).toArray(a,j);
+        }else if(identity){
+          for(let v=0;v<16;v++)a[j+v]=matrices[i*16+v];
         }else if(matrices){
           model.fromArray(matrices,i*16).premultiply(o.matrixWorld).toArray(a,j);
         }else o.matrixWorld.toArray(a,j);
         a[j+16]=(col?.r??1)*(color?.getX(i)??1);
         a[j+17]=(col?.g??1)*(color?.getY(i)??1);
         a[j+18]=(col?.b??1)*(color?.getZ(i)??1);
-        if(k===10){
-          const pine=attr.a1.getW(i)<2;
-          a[j+16]=pine?.044:.22;a[j+17]=pine?.084:.112;a[j+18]=pine?.038:.025;
-        }
         a[j+19]=m.opacity;
         a[j+20]=k;a[j+21]=k===9?(map===this.blank?0:.02):m.alphaTest||0;
-        a[j+22]=k===4?.45:(1-(m.roughness??1))*.34;
-        a[j+23]=/^(glow|bulb|sign|board|rsign2)/.test(key)?G.uNight.value*.9:0;
+        a[j+22]=rough;
+        a[j+23]=pose??(k===4?attr.aC.getX(i):emit);
       }
-      list.push({shadow:k!==10 && k!==1 && k!==2 && k!==7 && !m.transparent && (o.castShadow || k===3 || k===4 || k===5 || o.isSkinnedMesh),mesh,map,size,start,count,offset,alpha:m.transparent,order:o.renderOrder});
-      offset+=count;
+      if(!visible&&!hidden)return;
+      if(hidden && visible+hidden<count){
+        a.copyWithin((offset+visible)*itemSize,(offset+count-hidden)*itemSize,(offset+count)*itemSize);
+      }
+      list.push({shadow,mesh,map,size,start,count:visible,casters:visible+hidden,offset,alpha:m.transparent,order:o.renderOrder});
+      offset+=visible+hidden;
     });
+    this.transfer=offset*itemSize*4;
     if(offset)this.d.queue.writeBuffer(this.items,0,a.buffer,0,offset*itemSize*4);
     return list.sort((a,b)=>Number(a.alpha)-Number(b.alpha)||a.order-b.order);
   }
-  draw(){
+  get busy(){return this.inFlight>=2;}
+  draw(dt=0,exp=1,photo=false){
     if(this.error)throw this.error;
     if(!this.group)this.setup();
     const {app,d,canvas}=this,c=app.cam,r=app.r.domElement;
+    this.post.exposure=exp;
+    app.lens.update(dt,G.uRain.value,app.glass);
+    const resolve=this.post.needsPass(app),program=resolve?this.linear:this.direct;
     if(!this.depth || canvas.width!==r.width || canvas.height!==r.height){
       canvas.width=r.width;canvas.height=r.height;
       this.depth?.destroy();
-      this.depth=d.createTexture({size:[r.width,r.height],format:'depth24plus',usage:GPUTextureUsage.RENDER_ATTACHMENT});
+      this.depth=d.createTexture({size:[r.width,r.height],format:'depth24plus',usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING});
     }
+    if(resolve)this.post.resize(r.width,r.height,this.depth);
+    else if(this.post.targets)this.post.release();
     this.clock++;
     c.updateMatrixWorld();
     app.scene.updateMatrixWorld();
     const u=this.uniforms,vp=this.matrix.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(vp);
+    if(app.q.taa && !photo){
+      const jitter=[[.125,-.375],[-.125,.375],[.375,.125],[-.375,-.125]][this.clock%4];
+      const m=vp.elements;
+      for(let i=0;i<16;i+=4){
+        m[i]+=2*jitter[0]/r.width*m[i+3];
+        m[i+1]+=2*jitter[1]/r.height*m[i+3];
+      }
+    }
+    const lamp=G.uLampT.value;
+    if(G.uNight.value>.003 && this.lampVersion!==lamp.version){
+      const {width,height,data}=lamp.image;
+      d.queue.writeTexture({texture:this.lamps},data,{bytesPerRow:width*8},[width,height]);
+      this.lampVersion=lamp.version;
+    }
+    G.uLampB.value.toArray(u,84);G.uLan.value.toArray(u,88);
+    G.uHdRange.value.toArray(u,92);u[95]=G.uSpot.value;
+    G.uHdS.value.toArray(u,96);u[99]=app.snowfall||0;
+    for(let i=0;i<4;i++){
+      G.uCarP.value[i].toArray(u,100+12*i);
+      G.uCarD.value[i].toArray(u,104+12*i);
+      G.uCarRange.value[i].toArray(u,108+12*i);
+    }
+    u.set([G.uWind.value,G.uFogD.value.y,G.uFogD.value.z,+(!!app.q.ao||!!app.q.bloom)],148);
+    u.set([+resolve,exp,app.final.uniforms.uHurt.value,app.final.uniforms.uWarm.value],80);
     u.set(vp.elements,0);mat4.inverse(vp.elements,u.subarray(16,32));
     c.position.toArray(u,32);u[35]=G.uNight.value;
     G.uSunDir.value.toArray(u,36);u[39]=G.uTime.value;
@@ -310,20 +446,36 @@ export class GpuWorld{
     u.set([W.x0,W.z0,W.x1-W.x0,W.z1-W.z0,W.g,app.final.uniforms.uFade.value,G.uRain.value,(app.q.near||70)*.86,
       G.uWet.value,G.uSnow.value,G.uCloud.value,G.uSeason.value.y],44);
     G.uHdP.value.toArray(u,56);G.uHdD.value.toArray(u,60);
-    const focus=c.getWorldDirection(this.focus).multiplyScalar(15).add(c.position);
-    this.sun.position.copy(focus).addScaledVector(G.uSunDir.value,130);
-    this.sun.lookAt(focus);this.sun.updateMatrixWorld();
-    mat4.multiply(this.sun.projectionMatrix.elements,this.sun.matrixWorldInverse.elements,u.subarray(64,80));
+    // Keep the transform and the stored depth in sync. Reuse both on
+    // intervening frames, and refresh immediately after a cut or large turn.
+    const refresh=G.uSunDir.value.y>0 && (++this.shadowAge>=(app.q.pixels?3:2) ||
+      this.lastEye.distanceToSquared(c.position)>1.44 ||
+      1-Math.abs(this.lastFacing.dot(c.quaternion))>.001 ||
+      this.lastLight.distanceToSquared(G.uSunDir.value)>.000036);
+    if(refresh){
+      const focus=c.getWorldDirection(this.focus).multiplyScalar(15).add(c.position);
+      this.sun.position.copy(focus).addScaledVector(G.uSunDir.value,130);
+      this.sun.lookAt(focus);this.sun.updateMatrixWorld();
+      mat4.multiply(this.sun.projectionMatrix.elements,this.sun.matrixWorldInverse.elements,this.shadowMatrix);
+      this.lightFrustum.setFromProjectionMatrix(this.lightVP.fromArray(this.shadowMatrix));
+      this.lastEye.copy(c.position);this.lastFacing.copy(c.quaternion);
+      this.lastLight.copy(G.uSunDir.value);this.shadowAge=0;
+    }
+    u.set(this.shadowMatrix,64);
     d.queue.writeBuffer(this.scene,0,u);
-    const list=this.collect(app.scene,c);
+    const list=this.collect(app.scene,c,refresh);
     const encoder=d.createCommandEncoder();
+    let draws=0,shadowTriangles=0;
+    if(refresh){
     const shadows=encoder.beginRenderPass({colorAttachments:[],depthStencilAttachment:{
       view:this.shadow.createView(),depthLoadOp:'clear',depthClearValue:1,depthStoreOp:'store'
     }});
-    shadows.setPipeline(this.shadowPipeline);shadows.setBindGroup(0,this.group);
-    let draws=0,shadowTriangles=0;
-    if(G.uSunDir.value.y>0)for(const {shadow,mesh,size,start,count,offset} of list){
+    let depthPipeline;shadows.setBindGroup(0,this.group);
+    for(const {shadow,mesh,size,start,casters:count,offset} of list){
       if(!shadow)continue;
+      const pipeline=mesh.rig?this.skinShadow:this.shadowPipeline;
+      if(depthPipeline!==pipeline){shadows.setPipeline(pipeline);depthPipeline=pipeline;}
+      if(mesh.rig)shadows.setVertexBuffer(1,mesh.rig);
       shadows.setVertexBuffer(0,mesh.v);
       if(mesh.i){
         shadows.setIndexBuffer(mesh.i,mesh.type);
@@ -332,15 +484,21 @@ export class GpuWorld{
       draws++;shadowTriangles+=size*count/3;
     }
     shadows.end();
+    }
     const pass=encoder.beginRenderPass({
-      colorAttachments:[{view:this.ctx.getCurrentTexture().createView(),loadOp:'clear',storeOp:'store',clearValue:[0,0,0,1]}],
-      depthStencilAttachment:{view:this.depth.createView(),depthLoadOp:'clear',depthClearValue:1,depthStoreOp:'discard'}
+      colorAttachments:[{view:resolve?this.post.src:this.ctx.getCurrentTexture().createView(),loadOp:'clear',storeOp:'store',clearValue:[0,0,0,1]}],
+      depthStencilAttachment:{view:this.depth.createView(),depthLoadOp:'clear',depthClearValue:1,depthStoreOp:resolve?'store':'discard'}
     });
-    pass.setPipeline(this.sky);pass.setBindGroup(0,this.group);pass.setBindGroup(1,this.blank);pass.setBindGroup(2,this.lighting);
-    pass.draw(3);
-    let last,material,triangles=0;
+    pass.setBindGroup(0,this.group);pass.setBindGroup(1,this.blank);pass.setBindGroup(2,this.lighting);
+    let skyDrawn=false;
+    const drawSky=()=>{pass.setPipeline(program.sky);pass.draw(3);skyDrawn=true;};
+    let last,material,triangles=0,calls=0;
     for(const {mesh,map,size,start,count,offset,alpha} of list){
-      const pipeline=alpha?this.alpha:this.solid;
+      if(!count)continue;
+      calls++;
+      if(alpha&&!skyDrawn)drawSky();
+      const pipeline=mesh.rig?(alpha?program.skinAlpha:program.skinned):(alpha?program.alpha:program.solid);
+      if(mesh.rig)pass.setVertexBuffer(1,mesh.rig);
       if(last!==pipeline){last=pipeline;pass.setPipeline(pipeline);}
       if(material!==map){material=map;pass.setBindGroup(1,map);}
       pass.setVertexBuffer(0,mesh.v);
@@ -350,14 +508,26 @@ export class GpuWorld{
       }else pass.draw(size,count,start,offset);
       triangles+=size*count/3;
     }
-    const drops=Math.floor(Math.max(G.uRain.value,G.uSnow.value)*(app.q.pixels?3500:7400));
+    if(!skyDrawn)drawSky();
+    const drops=Math.floor(Math.max(G.uRain.value,app.snowfall||0)*(app.q.pixels?3500:7400));
     if(drops>0){
-      pass.setPipeline(this.weather);pass.draw(6,drops);
+      pass.setPipeline(program.rain);pass.draw(6,drops);
       draws++;triangles+=drops*2;
     }
-    pass.end();d.queue.submit([encoder.finish()]);
-    this.stats={calls:list.length+1+draws,triangles:triangles+shadowTriangles};
-    Object.assign(app.r.info.render,this.stats);
+    pass.end();
+    if(resolve){
+      this.post.finish(encoder,exp,photo);
+      draws+=app.q.bloom?2:1;
+      triangles+=app.q.bloom?2:1;
+    }
+    d.queue.submit([encoder.finish()]);
+    this.inFlight++;
+    const finished=()=>{this.inFlight--;};
+    d.queue.onSubmittedWorkDone().then(finished,finished);
+    this.stats={upload:this.transfer,shadow:refresh,calls:calls+1+draws,triangles:triangles+shadowTriangles};
+    Object.assign(this.info.render,this.stats);
+    this.info.memory.geometries=this.cache.size;
+    this.info.memory.textures=this.textures.size;
     if(!canvas.isConnected){
       r.after(canvas);r.classList.add('gpu-source');
     }

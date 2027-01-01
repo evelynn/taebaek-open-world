@@ -23,7 +23,9 @@ export function diagnostics(renderer, start) {
       const elapsed = now - since;
       frames++;
       if (elapsed < 1000) return;
-      const canvas = renderer.domElement, {memory} = renderer.info;
+      const current = renderer.app?.r ?? renderer;
+      const canvas = current.domElement, {memory} = current.info;
+      const gpu = current.stats;
       const heap = performance.memory?.usedJSHeapSize;
       peak = Math.max(peak, heap || 0);
       const mib = n => Math.round(n / 1048576);
@@ -31,6 +33,8 @@ export function diagnostics(renderer, start) {
         (frames * 1000 / elapsed < .1 ? '<0.1' : (frames * 1000 / elapsed).toFixed(1)) + ' FPS  ·  ' + quality + '  ' + canvas.width + '×' + canvas.height,
         '첫 화면 ' + (firstFrame?.toFixed(1) ?? '–') + '초',
         heap ? 'JS 힙 ' + mib(heap) + ' MiB  ·  최고 ' + mib(peak) + ' MiB' : 'JS 힙 측정 미지원',
+        ...(gpu ? ['WebGPU · 그리기 ' + gpu.calls + '회 · 삼각형 ' + Math.round(gpu.triangles/1000) + '천',
+          '인스턴스 전송 ' + Math.round(gpu.upload/1024) + ' KiB · 그림자 ' + (gpu.shadow ? '갱신' : '재사용')] : ['WebGL 2']),
         '텍스처 ' + memory.textures + '  ·  지오메트리 ' + memory.geometries
       ].join('\n');
       frames = 0;

@@ -18,7 +18,24 @@ export const PRESETS = {
   high: { name: '높음', taa: true, mir: 384, det: 1024, sky: 2, px: 1.5, msaa: 4, ao: true, bloom: true, sh: 4096, shR: 95, pen: 12, sdf: 1.4, trees: 1, near: 78, far: 2048, cars: 42, peds: 38 },
 };
 export class Render {
-  constructor(canvas, q) {
+  constructor(canvas, q, backend) {
+    this.backendMode=backend?.backendMode;
+    this.backendStatus=backend?.backendStatus;
+    if(backend?.gpu){
+      this.gpu=this.r=backend.gpu;
+      this.gpu.app=this;
+      this.gpu.domElement=canvas;
+      this.scene=new THREE.Scene();
+      this.scene.fog=new THREE.FogExp2(0x9fb0c0,.0001);
+      this.cam=new THREE.PerspectiveCamera(60,1,.3,16000);
+      this.cam.layers.enable(5);
+      this.final={uniforms:{uSunS:{value:new V3()}}};
+      for(const name of ['uFade','uFocus','uHurt','uSpeed','uWarm'])this.final.uniforms[name]={value:0};
+      this.lens=new WetLens();
+      this.glass=true;
+      this.setQuality(q);
+      return;
+    }
     const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, preserveDrawingBuffer: !!self.__TEST }); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.SRGBColorSpace; r.info.autoReset = false; { const sm = r.shadowMap, f = sm.render; sm.render = (l, sc, c) => { if (sm.autoUpdate || sm.needsUpdate) { SHADE.show(true); f.call(sm, l, sc, c); SHADE.show(false); } }; }
     const gl=r.getContext(), debug=gl.getExtension('WEBGL_debug_renderer_info');
     this.software=/swiftshader|llvmpipe|softpipe|software rasterizer/i.test(
@@ -154,6 +171,15 @@ export class Render {
     this.rayScale=new THREE.Matrix3(); this.fr = 0; this.setQuality(q);
   }
   setQuality(q) {
+    if(this.gpu){
+      this.q=q;this.bloom=q.bloom;
+      const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight);
+      this.pr=pixelRatio(q,w,h,devicePixelRatio);
+      this.gpu.setSize(Math.floor(w*this.pr),Math.floor(h*this.pr));
+      this.cam.aspect=w/h;
+      this.cam.updateProjectionMatrix();
+      return;
+    }
     // CPU rasterizers keep multisample, reflection and shadow buffers in system RAM.
     // Retain temporal AA, bloom and the selected scene density on these drivers.
     if (this.software && !q.pixels) {
@@ -273,7 +299,7 @@ export class Render {
   pass(mat, dst) { this.fsq.material = mat; this.r.setRenderTarget(dst); this.fsq.render(this.r); }
   startDisplay(media) {
     this.displayStarted=true;
-    if(this.gpu)return;
+    if(this.gpu){this.display=this.gpu.post;this.display.start(media);return;}
     this.display?.dispose();
     const display=this.display=new HDRDisplay(this.r.domElement,media);
     display.onStop=()=>{
@@ -284,7 +310,7 @@ export class Render {
   }
   // PNG and JPEG exports must never read the packed transport surface.
   captureSDR() {
-    if(this.gpu){this.gpu.draw();return this.gpu.canvas;}
+    if(this.gpu)return this.gpu.post.capture();
     const headroom=this.final.uniforms.uHeadroom;
     if(headroom.value>1.){
       headroom.value=1;
@@ -300,7 +326,7 @@ export class Render {
   draw(dt, exp) {
     if (this.dry) return;
     if(this.gpu){
-      try{this.gpu.draw();return;}catch(error){fallback(this,error);}
+      try{this.gpu.draw(dt,exp);return;}catch(error){fallback(this,error);}
     }
     const u = this.final.uniforms, r = this.r; u.uExp.value = exp; { const n = G.uNight.value, y = G.uSunDir.value.y, low = 1 - Math.min(1, Math.max(0, (y - .06) / .30)); u.uSat.value = .995 - .018 * n - .025 * low * (1 - n) - .10 * G.uSnow.value * (1 - n); } u.uT.value = (u.uT.value + dt) % 10; r.info.reset(); const c = this.cam, W = this.rt.width, H = this.rt.height, T = this.q.taa; this.fr = (this.fr + 1) % 4096; let still = false;
     if (T) { c.clearViewOffset(); c.updateMatrixWorld(); this.cVP.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); const dp = this.pCam.distanceTo(c.position), dq = 1 - Math.abs(this.pQ.dot(c.quaternion)); if (dp > 4 || dq > .02 || this.exN === 0) this.hN = 0; still = dp < 2e-4 && dq < 1e-8; if (!still && this.hN > 8) this.hN = 8; const hal = (i, b) => { let f = 1, v = 0; while (i > 0) { f /= b; v += f * (i % b); i = Math.floor(i / b); } return v; }, k = this.fr % 16 + 1, jx = hal(k, 2) - .5, jy = hal(k, 3) - .5; c.setViewOffset(W, H, jx, jy, W, H); this.taaM.uniforms.uJ.value.set(jx, -jy); this.iVP.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse).invert(); G.uFrm.value = this.fr % 32; G.uLB.value = -.75; } else G.uLB.value = 0;

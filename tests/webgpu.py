@@ -17,8 +17,15 @@ def main():
         page.set_default_timeout(360000)
         errors=[]
         page.on('pageerror',lambda e:errors.append(str(e)))
-        page.on('console',lambda m:errors.append(m.text) if m.type=='error' else None)
-        page.add_init_script("""localStorage.setItem('taebaek-q','mobile');
+        page.on('console',lambda m:errors.append(m.text) if m.type=='error' else print(m.text[:650],flush=True) if m.type=='warning' else None)
+        page.add_init_script("""
+          const original=HTMLCanvasElement.prototype.getContext;
+          self.glAttempts=0;
+          HTMLCanvasElement.prototype.getContext=function(kind,...options){
+            if(kind.startsWith('webgl') && !self.allowRecovery){self.glAttempts++;return null;}
+            return original.call(this,kind,...options);
+          };
+          localStorage.setItem('taebaek-q','mobile');
           localStorage.setItem('taebaek-v1',JSON.stringify({x:0,z:-1220,s:[],l:[],m:50000,
               avatar:'f',se:'autumn',car:{t:'sedan'}}));""")
         page.goto(f'http://127.0.0.1:{server.server_port}/?renderer=webgpu',wait_until='domcontentloaded')
@@ -42,8 +49,30 @@ def main():
           R.draw(.016,g.sky.exposure);
           await gpu.d.queue.onSubmittedWorkDone();
           if(!R.gpu||canvas.width!==512||canvas.height!==288)throw Error('resize');
+          if(self.glAttempts)throw Error('unexpected legacy canvas initialization');
+          const direct=gpu.stats;
+          R.setQuality({...R.q,taa:true,bloom:true,ao:true,mir:128});
+          R.r.setSize(512,288);
+          g.sky.setWeather('rain');Object.assign(g.sky.w,g.sky.tw);
+          g.sky.hour=21;g.sky.force=2;g.frame(.016);g.frame(.016);
+          await gpu.d.queue.onSubmittedWorkDone();
+          if(!R.gpu||!gpu.post.valid || !R.lens.amount)throw Error('post processing');
+          R.lens.wipe();
+          if(R.lens.amount!==0)throw Error('wet lens');
+          const mode=new EventTarget();mode.matches=true;
+          gpu.post.media.removeEventListener('change',gpu.post.refresh);
+          R.startDisplay(mode);R.display.select('soft');
+          g.frame(.016);
+          await gpu.d.queue.onSubmittedWorkDone();
+          if(!R.display.active || R.display.peak!==2)throw Error('extended output not enabled');
+          const sdr=R.captureSDR();
+          if(sdr===gpu.canvas||sdr.toDataURL().length<4096)throw Error('HDR photograph');
+          mode.matches=false;mode.dispatchEvent(new Event('change'));
+          if(R.display.active)throw Error('HDR disconnect');
+          if(self.glAttempts)throw Error('WebGL called during gameplay');
+          self.allowRecovery=true;
           gpu.d.destroy();
-          return gpu.stats;
+          return {direct,effects:gpu.stats,webglRequests:self.glAttempts};
         }""")
         print('WebGPU draw',data,flush=True)
         page.wait_for_function('!GAME.R.gpu && !document.getElementById("gpu-world")')

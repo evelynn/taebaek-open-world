@@ -13,11 +13,11 @@
 
 ![태백의 아침](previews/dawn.jpg)
 
-## v1.11.0 · WebGPU 3D 렌더러 시험판
+## v1.12.0 · WebGPU 독립 렌더링과 성능 개선
 
 [WebGPU로 시작](https://evelynn.github.io/taebaek-open-world/?renderer=webgpu) · [WebGL 2로 시작](https://evelynn.github.io/taebaek-open-world/?renderer=webgl)
 
-**Esc → 설정 → 3D 렌더러**에서 전환할 수 있습니다. WebGPU 모드가 실제로 켜졌는지 설정에 표시됩니다. WebGPU는 지금 SDR 전용이며 반사, 실내, 날씨와 후처리 효과가 간소화됩니다. HDR과 기존 시각 효과를 유지하려면 기본값인 WebGL 2를 사용하세요.
+**Esc → 설정 → 3D 렌더러**에서 전환할 수 있습니다. WebGPU 선택 시 WebGL 초기화를 생략하고 캐릭터 관절 변형, 그림자, 반사와 HDR 출력을 같은 장치에서 처리합니다. **F3**에서 실행 중인 렌더러, 해상도, 그리기 호출과 삼각형 수를 확인하세요. 실내·식생 등 일부 효과의 차이와 기기 호환성을 고려해 첫 실행 기본값은 WebGL 2입니다.
 
 [지원 범위와 같은 장면 비교](WEBGPU.md)
 

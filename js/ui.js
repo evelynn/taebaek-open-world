@@ -102,7 +102,7 @@ export class UI {
         next=mode;apply.hidden=next===g.R.backendMode;
       });
       apply.onclick=()=>{if(g.mode!=='title')g.save();changeRenderer(next);};
-      B.append(status,el('p','note','WebGPU 시험판은 SDR로 표시하며 일부 날씨와 반사 효과가 간소화됩니다. HDR은 WebGL 2에서 사용할 수 있습니다.'),apply);
+      B.append(status,el('p','note','WebGPU는 지원 화면에서 HDR을 사용할 수 있습니다. 실내와 식생 등 일부 표현이 다릅니다. 성능은 같은 화질에서 비교해 보세요.'),apply);
     }
     const display=g.R.display;
     if(display) {
