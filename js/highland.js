@@ -55,7 +55,7 @@ export function highland(game,sky,R) {
     R.hN=R.exN=0;
     t=0;
     if(!reduce.matches && !self.__TEST && R.r.domElement.animate)
-      R.r.domElement.animate([{opacity:.25},{opacity:1}],{duration:480,easing:'ease-out'});
+      (R.display?.canvas || R.r.domElement).animate([{opacity:.25},{opacity:1}],{duration:480,easing:'ease-out'});
   }
   function festivals(open) {
     fest.hidden=!open;
@@ -261,7 +261,7 @@ export function highland(game,sky,R) {
     const button=$('pano-save');
     if(city.hidden || game.mode!=='title') { button.textContent='사진 저장'; return; }
     button.disabled=true;
-    R.r.domElement.toBlob(blob=>{
+    R.captureSDR().toBlob(blob=>{
       button.disabled=false;
       button.textContent='사진 저장';
       if(!blob) { $('pano-save').textContent='다시 저장'; return; }

@@ -61,6 +61,14 @@ def check(browser, preset, url):
       c.fw=-5; g.ui.tick(.016); c.fw=previous;
       const valid=!el('spd').hidden && el('kmh').textContent==='18' &&
         el('gear').textContent==='R' && el('tank').textContent==='50%';
+      g.ui.show('set');
+      const hdr=document.querySelector('[aria-label="HDR 출력"]');
+      if(!hdr || !el('hdr-state')) return false;
+      const buttons=hdr.querySelectorAll('button');
+      buttons[2].click();
+      if(g.R.display.active || localStorage.getItem('taebaek-hdr')!=='off') return false;
+      buttons[0].click();
+      if(g.R.display.mode!=='auto') return false;
       g.ui.show('menu');
       el('x').click();
       if(!el('panel').hidden) return false;

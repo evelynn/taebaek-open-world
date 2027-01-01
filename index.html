@@ -12,12 +12,13 @@
 :root{color-scheme:light;font-synthesis:none;--paper:#f7f2e6;--ink:#221c15;--mute:#6d6150;--line:#d8ccb4;--red:#b3261e;--gold:#b87a1a;--sky:#1f5fa8;--f:"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif}
 *{box-sizing:border-box;min-width:0}body{word-break:keep-all;overflow-wrap:break-word}html,body{margin:0;height:100%;overflow:hidden;background:#20262b;color:var(--ink);font:16px/1.55 var(--f)}
 [hidden]{display:none!important}button{font:inherit;color:inherit;cursor:pointer}:focus-visible{outline:3px solid #f0b429;outline-offset:2px}
-#c{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none;touch-action:none;transition:opacity .9s}body[data-wait]{background:linear-gradient(#7fa6c4,#cfd8d6 56%,#7c8a66 56.4%,#3a4530)}body[data-wait] #c{opacity:0}#wait{display:none}body[data-wait] #wait{display:block;position:fixed;right:clamp(16px,3vw,40px);bottom:clamp(16px,3vw,36px);z-index:21;margin:0;padding:8px 14px;border-radius:4px;background:rgba(20,16,10,.62);color:#fff;font-weight:700;font-size:15px}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none;touch-action:none;transition:opacity .9s}#hdr-screen{position:fixed;inset:0;width:100%;height:100%;display:block;pointer-events:none}#c.hdr-source{opacity:0!important;transition:none}body[data-wait]{background:linear-gradient(#7fa6c4,#cfd8d6 56%,#7c8a66 56.4%,#3a4530)}body[data-wait] #c{opacity:0}#wait{display:none}body[data-wait] #wait{display:block;position:fixed;right:clamp(16px,3vw,40px);bottom:clamp(16px,3vw,36px);z-index:21;margin:0;padding:8px 14px;border-radius:4px;background:rgba(20,16,10,.62);color:#fff;font-weight:700;font-size:15px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
-<meta name="taebaek-build" content="v1.8.0">
+<meta name="taebaek-build" content="v1.9.0">
 <script type="importmap">{
   "imports": {
+    "./js/hdr.js": "./js/hdr.js?v=e48d649242",
     "./js/optics.js": "./js/optics.js?v=d92c1014f0",
     "./js/headlights.js": "./js/headlights.js?v=de5532ef83",
     "./js/wheelSpray.js": "./js/wheelSpray.js?v=8845177ceb",
@@ -39,13 +40,13 @@
     "./js/geometryBytes.js": "./js/geometryBytes.js?v=34592a305e",
     "./js/hours.js": "./js/hours.js?v=5c158e7dec",
     "./js/town.js": "./js/town.js?v=8cfcde9de0",
-    "./js/story.js": "./js/story.js?v=e03583261b",
+    "./js/story.js": "./js/story.js?v=3dc79d6c84",
     "./js/photoTrips.js": "./js/photoTrips.js?v=b52a5e4495",
     "three": "./vendor/three/build/three.module.js",
     "three/addons/": "./vendor/three/examples/jsm/",
     "./js/buildings.js": "./js/buildings.js?v=081e0269e5",
     "./js/grounds.js": "./js/grounds.js?v=a5c010d572",
-    "./js/highland.js": "./js/highland.js?v=e8923a7c18",
+    "./js/highland.js": "./js/highland.js?v=86b908d5b7",
     "./js/infra.js": "./js/infra.js?v=037d6ee3bc",
     "./js/korea.js": "./js/korea.js?v=b5932e9f83",
     "./js/landmarks.js": "./js/landmarks.js?v=08c838255f",
@@ -76,10 +77,10 @@
     "./js/heroes.js": "./js/heroes.js?v=028bee2952",
     "./js/people.js": "./js/people.js?v=87df0eade8",
     "./js/people_wear.js": "./js/people_wear.js?v=b546f4f0cb",
-    "./js/ui.js": "./js/ui.js?v=8e5e7a97f8",
+    "./js/ui.js": "./js/ui.js?v=00d7d47532",
     "./js/mobile.js": "./js/mobile.js?v=34ab0f5190",
-    "./js/game.js": "./js/game.js?v=16e255be86",
-    "./js/render.js": "./js/render.js?v=4d793e7322",
+    "./js/game.js": "./js/game.js?v=6bca33e23f",
+    "./js/render.js": "./js/render.js?v=1a69114a61",
     "./js/map.js": "./js/map.js?v=fb780ef9a3",
     "./js/rooms.js": "./js/rooms.js?v=ae99dcfb0b",
     "./js/trees.js": "./js/trees.js?v=a35276399f",
@@ -121,7 +122,7 @@
     <button id="fest-toggle" aria-controls="fest-list" aria-expanded="false">계절 축제</button>
     <div id="fest-list" aria-label="계절 축제" hidden></div>
   </div>
-  <footer><details id="attribution"><summary>지도 및 제작 정보</summary><small>태백 오픈월드 v1.8.0 · 지도 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap 기여자</a> · 건물 국토교통부 GIS건물통합정보, © <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a>(ODbL) · 상호 소상공인시장진흥공단 상가(상권)정보 · 위성 <a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless</a> by EOX IT Services GmbH · 지형 Terrain Tiles · 헤드폰을 끼면 더 좋습니다</small></details>
+  <footer><details id="attribution"><summary>지도 및 제작 정보</summary><small>태백 오픈월드 v1.9.0 · 지도 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap 기여자</a> · 건물 국토교통부 GIS건물통합정보, © <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a>(ODbL) · 상호 소상공인시장진흥공단 상가(상권)정보 · 위성 <a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless</a> by EOX IT Services GmbH · 지형 Terrain Tiles · 헤드폰을 끼면 더 좋습니다</small></details>
     <div class="locator"><i></i> 강원특별자치도 태백시 <span>37°10′ N　128°59′ E</span></div>
   </footer>
   <section id="panorama" aria-label="풍경 감상" hidden>
@@ -293,6 +294,6 @@ body[data-mode="error"] #lt{max-width:100%;text-align:center;line-height:1.65;wo
   self.bootProgress();
 })();
 </script>
-<script type="module" src="js/main.js?v=2e33aee8f1" onerror="bootFail()"></script>
+<script type="module" src="js/main.js?v=833f9358a1" onerror="bootFail()"></script>
 </body>
 </html>

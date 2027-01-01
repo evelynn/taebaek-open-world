@@ -150,7 +150,7 @@ async function boot() {
       R.setQuality(q);
     })) return;
     const dt = Math.min(.05, (now - last) / 1000); last = now; fps = lerp(fps, 1 / Math.max(dt, .001), .05); if (auto && g.mode === 'title') { bn++; if (bn === 30) bt = now; if (bn === 120) { const ms = (now - bt) / 90; if (auto === 1 && ms < 18) { auto = 2; g.setQ('high'); bn = 0; } else { if (auto === 2 && ms > 19.5) g.setQ('mid'); auto = 0; } } }
-    if (!q.pixels && g.t > 6 && !g.asked && fps < 42) { slow += dt; if (slow > 3.5 && !(g.qk === 'low' && q.px <= .75)) { g.asked = 1; const p0 = Math.min(devicePixelRatio || 1, q.px); if (p0 > .95) g.setQ(g.qk, Math.max(.85, p0 * .8)); else if (g.qk !== 'low') { const k = g.qk === 'high' ? 'mid' : 'low'; g.setQ(k, 1); ui.say(`화면이 느려서 그래픽을 ‘${PRESETS[k].name}’으로 낮췄습니다. 메뉴의 설정에서 되돌릴 수 있습니다.`); } else g.setQ('low', .75); setTimeout(() => { g.asked = 0; slow = 0; fps = 60; }, 4000); } } else slow = Math.max(0, slow - dt); frame(dt); g.stats.frame(now, q.name); };
+    if (!q.pixels && g.t > 6 && !g.asked && fps < 42) { slow += dt; if (slow > 3.5 && !(g.qk === 'low' && q.px <= .75)) { g.asked = 1; const p0 = Math.min(devicePixelRatio || 1, q.px); if (p0 > .95) g.setQ(g.qk, Math.max(.85, p0 * .8)); else if (g.qk !== 'low') { const k = g.qk === 'high' ? 'mid' : 'low'; g.setQ(k, 1); ui.say(`화면이 느려서 그래픽을 ‘${PRESETS[k].name}’으로 낮췄습니다. 메뉴의 설정에서 되돌릴 수 있습니다.`); } else g.setQ('low', .75); setTimeout(() => { g.asked = 0; slow = 0; fps = 60; }, 4000); } } else slow = Math.max(0, slow - dt); frame(dt); g.stats.frame(now, q.name + (R.display?.active ? ' · HDR' : ' · SDR')); };
   let resizeTimer;
   addEventListener('resize',()=>{
     clearTimeout(resizeTimer);
@@ -233,6 +233,7 @@ async function boot() {
       await breathe();
       delete document.body.dataset.wait;
       g.stats.ready();
+      R.startDisplay();
       self.bootDone();
       requestAnimationFrame(t => { last = t; loop(t); });
       const t1 = performance.now(), go = () => {

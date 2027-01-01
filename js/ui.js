@@ -1,3 +1,4 @@
+import { modes as hdrModes } from './hdr.js';
 import { shopHours } from './hours.js';
 import {prepareRoute,directions} from './guidance.js';
 import { events } from './seasonScenes.js';
@@ -90,6 +91,14 @@ export class UI {
     else this.chips(B,'캐릭터',{m:'남성',f:'여성'},g.pl.avatar,id=>{
       if(g.changeAvatar(id)) g.save();
     });
+    const display=g.R.display;
+    if(display) {
+      this.chips(B,'HDR 출력',hdrModes,display.mode,k=>display.select(k));
+      const state=el('p','note',display.status);
+      state.id='hdr-state';
+      state.setAttribute('role','status');
+      B.append(state,el('p','note','자동은 밝은 빛을 최대 4배, 은은하게는 최대 2배까지 표현합니다. 사진은 SDR로 저장됩니다.'));
+    }
     this.chips(B,'렌즈 빗방울',{on:'켜기',off:'끄기'},g.set.glass===false?'off':'on',k=>g.set.glass=k==='on');
     if(g.mode==='foot') this.chips(B,'안전등',{off:'끄기',wide:'넓게',spot:'좁게'},!g.torch?'off':g.spot?'spot':'wide',k=>{g.torch=k!=='off';g.spot=k==='spot';});
     this.chips(B,'성능 표시',{off:'끄기',on:'켜기'},g.stats.active?'on':'off',k=>g.stats.show(k==='on'));

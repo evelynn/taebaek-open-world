@@ -1,3 +1,4 @@
+import { HDRDisplay, hdrShader } from './hdr.js';
 import { reflections } from './reflections.js';
 // render.js — renderer, post-processing, building shadow cascade, quality presets
 import { THREE, G, V3, SHADE } from './core.js';
@@ -23,13 +24,14 @@ export class Render {
       gl.getParameter(debug ? debug.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
     this.scene = new THREE.Scene(); this.scene.fog = new THREE.FogExp2(0x9fb0c0, .0001); this.cam = new THREE.PerspectiveCamera(60, 1, .3, 16000); this.cam.layers.enable(5); this.q = q; this.farAt = new V3(1e9, 0, 0);
     this.final = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: {
-      uFilm:{value:0}, uClock:{value:0}, uFocus:{value:0}, uAperture:{value:0},
+      uHeadroom:{value:1}, uFilm:{value:0}, uClock:{value:0}, uFocus:{value:0}, uAperture:{value:0},
       uViewRays:{value:new THREE.Matrix3()}, uEye:{value:this.cam.position},
       uAir:{value:0},uLite:{value:0},uSpot:G.uSpot,
       uHdP:G.uHdP,uHdD:G.uHdD,uHdS:G.uHdS,uHdRange:G.uHdRange,
       tDiffuse: { value: null }, tE: { value: null }, tAO: { value: null }, uAO: { value: 0 }, tD: { value: null }, uNF: { value: new THREE.Vector2(.3, 16000) }, uExp: { value: 1 }, uNt: G.uNight, uSnow: G.uSnow, uWet: G.uWet, uRays: {value:0}, uSh: { value: .14 }, uFx: { value: 0 }, uSat: { value: 1.22 }, uT: { value: 0 }, uVig: { value: .055 }, uHurt: { value: 0 }, uFade: { value: 0 }, uWarm: { value: 0 }, uSpeed: { value: 0 }, uReproject:{value:new THREE.Matrix4()}, uShutter:{value:0}, uHaze:{value:0}, uSunS: { value: new V3() }, uRes: { value: new THREE.Vector2(1, 1) } },
       vertexShader: 'varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
       fragmentShader: `varying vec2 vUv; uniform sampler2D tDiffuse,tAO,tD,tE; uniform vec2 uNF; uniform mat4 uReproject; uniform float uShutter,uHaze; uniform float uAO; uniform float uSnow,uWet,uRays,uNt,uSh,uFx,uExp,uSat,uT,uVig,uHurt,uFade,uWarm,uSpeed; uniform vec2 uRes; uniform vec3 uSunS;
+      ${hdrShader}
       ${shaftShader}
       ${lensShader}
       /* the curve of a camera at its standard setting: sunlit mid grey lands on 121, open shade two stops down on 52, a lane three and a half stops down on 24; white rolls off over the last two stops. Part of it follows luminance, so that a blue sky stays blue */
@@ -105,7 +107,8 @@ export class Render {
         float ambient=1.-smoothstep(.22,1.25,dot(c,Y));
         balance+=rainGrade*vec3(-.035,.007,.021);
         vec3 nightBalance=mix(vec3(1.),vec3(.92,1.01,1.12),ambient);
-        c=film(c*mix(nightBalance,balance,day));
+        vec3 litRGB=max(c*mix(nightBalance,balance,day),vec3(0.));
+        c=film(litRGB);
         float l=dot(c,Y);
         // A luminance curve keeps hue stable. Leave room for bright cloud edges,
         // open the deepest shadows slightly and retain dark-adapted night vision.
@@ -137,7 +140,14 @@ export class Render {
         float flare=sunlit*exp(-radius2*5.)*smoothstep(.22,.84,l);
         c*=mix(vec3(1.),vec3(1.05,.89,.69),flare);
         c+=vec3(1.,.67,.35)*flare*(.11+.74*exp(-radius2*200.));
-        float v=dot(d,d); c*=1.-v*uVig*1.7; c=mix(c,vec3(.45,.02,.01),uHurt*smoothstep(.05,.45,v)); c=oetf(clamp(c,0.,1.)); float g=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453); c+=(g-.5)*.005; gl_FragColor=vec4(c*(1.-uFade),1.); }` });
+        if(uHeadroom>1.) c=extendLight(c,litRGB);
+        float v=dot(d,d); c*=1.-v*uVig*1.7; c=mix(c,vec3(.45,.02,.01),uHurt*smoothstep(.05,.45,v));
+        float g=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);
+        if(uHeadroom>1.){
+          gl_FragColor=packLight(clamp(c,0.,uHeadroom)*(1.-uFade),g);
+          return;
+        }
+        c=oetf(clamp(c,0.,1.)); c+=(g-.5)*.005; gl_FragColor=vec4(c*(1.-uFade),1.); }` });
     this.lens=new WetLens();
     this.glass=true;
     this.rayScale=new THREE.Matrix3(); this.fr = 0; this.setQuality(q);
@@ -260,6 +270,29 @@ export class Render {
       float speed=mix(.60,1.85,smoothstep(-.18,.37,goal-pv));
       float l=mix(pv,goal,1.-pow(max(0.,1.-k),speed)); gl_FragColor=vec4(l,exp2(clamp((KEY-l)*.42,-.62,1.)*(1.-n)),0.,1.); }`.replace('KEY', '(-2.05)') }); } const u = this.exM.uniforms, t = this.exA; this.exA = this.exB; this.exB = t; u.tD.value = this.rt.texture; u.tP.value = this.exB.texture; u.k.value = this.exN++ < 3 ? 1 : 1 - Math.exp(-dt * 1.4); u.e.value = exp; u.n.value = G.uNight.value * .65; this.pass(this.exM, this.exA); this.final.uniforms.tE.value = this.exA.texture; }
   pass(mat, dst) { this.fsq.material = mat; this.r.setRenderTarget(dst); this.fsq.render(this.r); }
+  startDisplay(media) {
+    this.display?.dispose();
+    const display=this.display=new HDRDisplay(this.r.domElement,media);
+    display.onStop=()=>{
+      if(!this.r.getContext().isContextLost() && this.final.uniforms.tDiffuse.value)
+        this.captureSDR();
+    };
+    return display.ready;
+  }
+  // PNG and JPEG exports must never read the packed transport surface.
+  captureSDR() {
+    const headroom=this.final.uniforms.uHeadroom;
+    if(headroom.value>1.){
+      headroom.value=1;
+      this.pass(this.final,null);
+    }
+    return this.r.domElement;
+  }
+  present() {
+    this.final.uniforms.uHeadroom.value=this.display?.peak ?? 1;
+    this.pass(this.final,null);
+    if(this.display?.active) this.display.present();
+  }
   draw(dt, exp) {
     if (this.dry) return; const u = this.final.uniforms, r = this.r; u.uExp.value = exp; { const n = G.uNight.value, y = G.uSunDir.value.y, low = 1 - Math.min(1, Math.max(0, (y - .06) / .30)); u.uSat.value = .995 - .018 * n - .025 * low * (1 - n) - .10 * G.uSnow.value * (1 - n); } u.uT.value = (u.uT.value + dt) % 10; r.info.reset(); const c = this.cam, W = this.rt.width, H = this.rt.height, T = this.q.taa; this.fr = (this.fr + 1) % 4096; let still = false;
     if (T) { c.clearViewOffset(); c.updateMatrixWorld(); this.cVP.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); const dp = this.pCam.distanceTo(c.position), dq = 1 - Math.abs(this.pQ.dot(c.quaternion)); if (dp > 4 || dq > .02 || this.exN === 0) this.hN = 0; still = dp < 2e-4 && dq < 1e-8; if (!still && this.hN > 8) this.hN = 8; const hal = (i, b) => { let f = 1, v = 0; while (i > 0) { f /= b; v += f * (i % b); i = Math.floor(i / b); } return v; }, k = this.fr % 16 + 1, jx = hal(k, 2) - .5, jy = hal(k, 3) - .5; c.setViewOffset(W, H, jx, jy, W, H); this.taaM.uniforms.uJ.value.set(jx, -jy); this.iVP.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse).invert(); G.uFrm.value = this.fr % 32; G.uLB.value = -.75; } else G.uLB.value = 0;
@@ -304,6 +337,6 @@ export class Render {
       m.unproject.value.copy(c.projectionMatrixInverse);
       m.tC.value = this.rt.texture; m.tAO.value = this.aoA.texture; m.tG.value = this.giA.texture; m.tE.value = this.exA ? this.exA.texture : null; m.uE.value = exp; m.uGk.value = this.giK ?? 1; this.pass(this.cmpM, this.cmp); lit = this.cmp; } } else u.uAO.value = 0;
     let src = lit; if (T) { const t = this.hA; this.hA = this.hB; this.hB = t; const m = this.taaM.uniforms; m.tC.value = lit.texture; m.tD.value = this.rt.depthTexture; m.tH.value = this.hB.texture; this.hN++; m.uB.value = this.hN <= 1 ? 1 : still ? Math.max(1 / this.hN, .035) : Math.max(1 / this.hN, .085); m.uG.value = still ? 1.6 : 1.15; this.pass(this.taaM, this.hA); src = this.hA; this.pVP.copy(this.cVP); this.pCam.copy(c.position); this.pQ.copy(c.quaternion); c.clearViewOffset(); }
-    this.meter(dt, exp); if (this.bloom) { const nn = G.uNight.value; this.bloom.strength = .165 + .205*nn + .087*u.uHaze.value; this.bloom.threshold = 1.48 - .64*nn; } if (this.bloom) this.bloom.render(r, null, src, dt, false); u.tDiffuse.value = src.texture; this.pass(this.final, null);
+    this.meter(dt, exp); if (this.bloom) { const nn = G.uNight.value; this.bloom.strength = .165 + .205*nn + .087*u.uHaze.value; this.bloom.threshold = 1.48 - .64*nn; } if (this.bloom) this.bloom.render(r, null, src, dt, false); u.tDiffuse.value = src.texture; this.present();
   }
 }
