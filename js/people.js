@@ -1,3 +1,5 @@
+import { planAction, carAt } from './obstacles.js';
+import { takeoff, sampleAction } from './traversal.js';
 import { Locomotion } from './locomotion.js';
 import { openAt } from './hours.js';
 import { traveller } from './traveller.js';
@@ -309,6 +311,8 @@ export class Player {
     this.ground = true;
     this.jumpHeld = false;
     this.jumpBuffer = this.grace = this.lean = this.turnRate = this.landing = 0;
+    this.flight = this.action = this.actionHint = null;
+    this.probeTime=0;
     this.hill = 1;
     const b = this.b;
     b.a.walk = b.a.run = b.a.air = 0;
@@ -319,15 +323,70 @@ export class Player {
       contact:false, support:0, weight:0, reach:0, tuck:0, lastX:this.x, lastZ:this.z });
   }
   /** thrown by a car or a long drop */
-  tumble(vx, vy, vz, t = 2.6) { if (this.b.rag) return; this.b.o.position.set(this.x, this.y, this.z); this.b.o.rotation.set(0, this.yaw, 0); this.b.limp({ x: vx, y: vy, z: vz }); this.down = t; }
+  tumble(vx, vy, vz, t = 2.6) { if (this.b.rag) return; this.action=this.actionHint=null; this.b.o.position.set(this.x, this.y, this.z); this.b.o.rotation.set(0, this.yaw, 0); this.b.limp({ x: vx, y: vy, z: vz }); this.down = t; }
+  followAction(dt,inp,cars,ev) {
+    const a=this.action;
+    this.jumpHeld=!!inp.jump;
+    const tx=a.x+a.dx*a.end, tz=a.z+a.dz*a.end;
+    // Traffic can enter the landing zone after take-off. Retreat along the
+    // clear part of the same curve, never snap through the obstacle.
+    if(carAt(tx,a.y+a.dy,tz,cars)) a.reverse=true;
+    a.elapsed+=dt*(a.reverse?-1.6:1);
+    const t=clamp(a.elapsed/a.duration), pose=sampleAction(a,t);
+    const prevY=this.y, prevX=this.x, prevZ=this.z;
+    this.x=a.x+a.dx*pose.d; this.z=a.z+a.dz*pose.d;
+    this.y=a.y+pose.y;
+    this.yaw=a.yaw;
+    const inv=1/Math.max(.001,dt);
+    this.vx=(this.x-prevX)*inv; this.vz=(this.z-prevZ)*inv; this.vy=(this.y-prevY)*inv;
+    this.ground=t>=1 || (!!a.reverse && t<=0);
+    if(this.ground) {
+      this.action=null;
+      this.b.a.air=0;
+      this.y=a.y+(a.reverse?0:a.dy);
+      const speed=!a.reverse && Math.hypot(inp.x,inp.z)>.1 ? a.exit : 0;
+      this.vx=a.dx*speed; this.vz=a.dz*speed; this.vy=0;
+      this.landing=.32; this.impact=a.kind==='vault'?.72:.37;
+      ev('land');
+    }
+    this.sp=Math.hypot(this.vx,this.vz);
+    this.g=groundAt(this.x,this.z,this.y+.4);
+    this.b.shadowGround=this.ground?null:Math.min(this.y,this.g);
+    this.b.o.position.set(this.x,this.y,this.z);
+    this.b.o.rotation.set(0,this.yaw,0);
+    this.b.pose(dt,{sp:this.sp,air:!this.ground,motion:{action:pose,vy:this.vy,landed:this.ground}});
+  }
   update(dt, inp, camYaw, cars, ev) {
     if (this.b.rag) { const g = this.b.rag; g.step(dt); this.down -= dt; this.x = g.pos.x; this.z = g.pos.z; this.y = groundAt(this.x, this.z, g.pos.y + .5); this.vx = this.vz = this.vy = 0; this.sp = 0; if (this.down <= 0 && (g.rest > .15 || g.t > 7)) { this.yaw = g.yaw; this.b.getUp(); this.resetMotion(); this.down = 0; this.wake = .95; } return; } if (this.wake > 0) { this.wake -= dt; inp = { x: 0, z: 0 }; }
+    if(this.action) return this.followAction(dt,inp,cars,ev);
     if (this.stam <= .02) this.wind = true;
     if (this.stam >= .18) this.wind = false;
     const mx = inp.x, mz = inp.z, L = Math.hypot(mx, mz), moving = L > .1;
     const effort = !moving || this.wind ? 0 : inp.run ? 1 : (inp.sprint || 0);
     this.stam = clamp(this.stam + dt * (effort > 0 ? -.065 * effort : .11));
     const ty = moving ? camYaw + Math.atan2(-mx, mz) : this.yaw;
+    // One press per jump. Accept a tap just before landing or leaving a ledge.
+    this.jumpBuffer = (inp.jumpTap || (inp.jump && !this.jumpHeld)) ? .12 : Math.max(0,(this.jumpBuffer || 0)-dt);
+    this.jumpHeld = !!inp.jump;
+    this.grace = this.ground ? .085 : Math.max(0,(this.grace || 0)-dt);
+    this.landing = Math.max(0,(this.landing || 0)-dt);
+    this.probeTime=(this.probeTime||0)-dt;
+    if(!this.ground || this.wind || this.stam<.12 || this.wade || this.wake>0 ||
+       Math.cos(ty-this.yaw)<.8) this.actionHint=null;
+    else if(this.jumpBuffer>0 || this.probeTime<=0) {
+      this.probeTime=.09;
+      const plan=planAction(this,ty,cars);
+      this.actionHint=plan?.kind;
+      if(plan && this.jumpBuffer>0) {
+        this.action=plan;
+        this.flight=this.actionHint=null;
+        this.grace=this.jumpBuffer=this.landing=0;
+        this.stam-=plan.kind==='vault'?.08:.12;
+        this.greeting=false;
+        ev('jump');
+        return this.followAction(dt,inp,cars,ev);
+      }
+    }
     let grade = 0, hill = 1;
     if (moving && this.ground) {
       const e = 1.1, h = groundAt(this.x + Math.sin(ty)*e, this.z + Math.cos(ty)*e, this.y + .75);
@@ -353,16 +412,13 @@ export class Player {
     this.vz = lerp(this.vz,Math.cos(heading)*pace,k);
     if (!moving && this.ground && Math.hypot(this.vx,this.vz)<.08) this.vx = this.vz = 0;
     const oldX = this.x, oldZ = this.z;
-    const n = Math.max(1, Math.ceil(Math.hypot(this.vx, this.vz) * dt / .2)); for (let i = 0; i < n; i++) { const ox = this.x, oz = this.z; this.x += this.vx * dt / n; this.z += this.vz * dt / n; this.collide(cars); if (this.y > heightAt(ox, oz) + 1.6 && onDeck(ox, oz, this.y) && !onDeck(this.x, this.z, this.y) && heightAt(this.x, this.z) < this.y - .9) { this.x = ox; this.z = oz; break; } const g = groundAt(this.x, this.z, this.y + .75); const up = this.ground ? .52 : .62; if (g > this.y + up) { this.x = ox; this.z = oz; const gx = groundAt(ox + this.vx * dt / n, oz, this.y + .75), gz = groundAt(ox, oz + this.vz * dt / n, this.y + .75); if (gx <= this.y + up) this.x += this.vx * dt / n; else if (gz <= this.y + up) this.z += this.vz * dt / n; } }
+    const n = Math.max(1, Math.ceil(Math.hypot(this.vx, this.vz) * dt / .2)); for (let i = 0; i < n; i++) { const ox = this.x, oz = this.z; this.x += this.vx * dt / n; this.z += this.vz * dt / n; this.collide(cars); if (this.y > heightAt(ox, oz) + 1.6 && onDeck(ox, oz, this.y) && !onDeck(this.x, this.z, this.y) && heightAt(this.x, this.z) < this.y - .9) { this.x = ox; this.z = oz; break; } const g = groundAt(this.x, this.z, this.y + .75); const up = this.ground ? .52 : .08; if (g > this.y + up) { this.x = ox; this.z = oz; const gx = groundAt(ox + this.vx * dt / n, oz, this.y + .75), gz = groundAt(ox, oz + this.vz * dt / n, this.y + .75); if (gx <= this.y + up) this.x += this.vx * dt / n; else if (gz <= this.y + up) this.z += this.vz * dt / n; } }
     const g = this.g = groundAt(this.x,this.z,this.y+.75);
-    // One press per jump. Accept a tap just before landing or leaving a ledge.
-    this.jumpBuffer = (inp.jumpTap || (inp.jump && !this.jumpHeld)) ? .12 : Math.max(0,(this.jumpBuffer || 0)-dt);
-    this.jumpHeld = !!inp.jump;
-    this.grace = this.ground ? .085 : Math.max(0,(this.grace || 0)-dt);
-    this.landing = Math.max(0,(this.landing || 0)-dt);
     if (this.jumpBuffer > 0 && this.grace > 0 && this.stam > .05) {
       this.jumpBuffer = this.grace = this.landing = 0;
-      this.vy = 3.7;
+      this.flight = takeoff(Math.min(this.sp,Math.hypot(this.vx,this.vz)));
+      this.flight.lead = (this.b.motion?.phase || 0)<.5 ? -1 : 1;
+      this.vy = this.flight.launch;
       this.ground = false;
       this.stam -= .05;
       ev('jump');
@@ -404,10 +460,11 @@ export class Player {
     this.b.o.rotation.set(0,this.yaw,0);
     this.b.pose(dt,{
       sp:this.sp, air:!this.ground, look:inp.look, talk:inp.talk, wave:inp.wave, lean:this.lean, turn,
-      motion:{vx:this.vx,vz:this.vz,vy:this.vy,acceleration,landed,compression,grade,brakeRate:rate*grip,
+      motion:{...this.flight,vx:this.vx,vz:this.vz,vy:this.vy,acceleration,landed,compression,grade,brakeRate:rate*grip,
         airborne:!this.ground,clearance:Math.max(0,this.y-g),rate:this.turnRate,braking:!moving || facing<0}
     });
     this.wade = riverD(this.x,this.z)<0 || pondD(this.x,this.z)<0;
+    if (this.ground && !this.landing) this.flight=null;
     if (this.b.g.contact && this.ground && !landed && this.sp>.4) ev('step');
   }
   collide(cars) { const R = .34; for (const b of W.cellOf(W.bg, this.x, this.z)) { if (this.y > (b.top || b.y + (b.h || 6)) - .4) continue; const q = polyPush(b.p, this.x, this.z, R); if (q) { this.x += q[0] * q[2]; this.z += q[1] * q[2]; } } W.near(W.solids, this.x, this.z, o => { if (o.off || (o.y0 !== undefined ? this.y < o.y0 || this.y > o.y1 : o.h && this.y > heightAt(o.x, o.z) + o.h + 1)) return; const dx = this.x - o.x, dz = this.z - o.z, d = Math.hypot(dx, dz), m = o.r + R; if (d < m && o.soft && o.soft < 20 && W.props && Math.hypot(this.vx, this.vz) > 4.2) { W.props.knock(o, this.vx * .7, this.vz * .7); return; } if (d < m && d > 0) { this.x += dx / d * (m - d); this.z += dz / d * (m - d); } }); for (const v of cars) separateCar(this, v, R); }

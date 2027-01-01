@@ -116,3 +116,48 @@ for(const fem of [false,true]){
     anim.dispose();hero.dispose();
   });
 }
+
+const {sampleAction}=await import('../js/traversal.js');
+for(const fem of [false,true]) test('Wrist contact on the ledge in a rotated scene '+fem,()=>{
+  const body=model(fem), anim=new Locomotion(body);
+  body.o.scale.setScalar(body.k=fem?.96:1.015);
+  body.o.position.set(123,15,39);
+  body.o.rotation.y=.9;
+  for(const kind of ['vault','climb']){
+    const plan={kind,edge:1,end:kind==='vault'?2.15:1.63,rise:1.2,dy:kind==='vault'?0:1.2};
+    for(const t of kind==='vault'?[.24,.29,.32]:[.28,.35,.42,.47]){
+      const action=sampleAction(plan,t);
+      anim.play(1/30,{sp:2,air:true,motion:{action}});
+      for(const side of kind==='vault'?['r']:['l','r']){
+        const at=body.o.worldToLocal(body.b[side+'ha'].getWorldPosition(new T.Vector3())).multiplyScalar(body.k);
+        const error=Math.hypot(at.y-action.handY-.055,at.z-action.handZ);
+        assert.ok(error<.065,kind+' '+t+' '+side+' '+error);
+      }
+    }
+  }
+});
+
+for(const fem of [false,true]) test('Boots clear the coping before crossing, then contact the top '+fem,()=>{
+  const body=model(fem), anim=new Locomotion(body);
+  body.o.scale.setScalar(body.k=fem?.96:1.015);
+  for(const kind of ['vault','climb']){
+    const plan={kind,edge:1,end:kind==='vault'?2.29:1.63,rise:1.2,dy:kind==='vault'?0:1.2};
+    let crossings=0;
+    for(let i=1;i<=90;i++){
+      const action=sampleAction(plan,i/100);
+      anim.play(.01,{sp:2,air:true,motion:{action}});
+      for(const side of ['l','r']){
+        const pos=body.b[side+'ft'].getWorldPosition(new T.Vector3());
+        if(Math.abs(pos.z-action.handZ)<.1){
+          crossings++;
+          assert.ok(pos.y-action.handY>.08,kind+' '+i+' '+side);
+        }
+        if(kind==='climb' && i===72 && side==='l'){
+          assert.ok(Math.abs(pos.y-action.handY-.07)<.035);
+          assert.ok(Math.abs(pos.z-action.handZ-.3)<.035);
+        }
+      }
+    }
+    assert.ok(crossings>=4);
+  }
+});

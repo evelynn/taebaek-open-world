@@ -121,15 +121,20 @@ export function touchControls(g) {
     th:()=>tap('KeyH'),tg:()=>g.ui.show('menu')
   };
   for(const [id,fn] of Object.entries(actions)) $(id).onclick=()=>{if(!g.ui.open)fn();};
-  let driving;
+  let driving,label;
   g.syncTouch=()=>{
     const car=!!g.car;
+    const hint=g.mode==='foot' && !g.story.lock && !g.story.slow && !g.free && g.pl.actionHint;
+    const text=car?'주차':hint==='vault'?'넘기':hint==='climb'?'오르기':'점프';
+    if(label!==text) {
+      label=text;
+      $('tj').textContent=text;
+      $('tj').setAttribute('aria-label',car?'주차 브레이크':text);
+    }
     if(car===driving) return;
     driving=car;
     reset();
     panel.dataset.car=car?'1':'0';
-    $('tj').textContent=car?'주차':'점프';
-    $('tj').setAttribute('aria-label',car?'주차 브레이크':'점프');
     $('th').textContent=car?'경적':'인사';
     $('tf').textContent=car?'하차':'승차';
     $('gas').hidden=$('brake').hidden=!car;

@@ -9,6 +9,7 @@ async function studio(){
     import('./people_gait.js'),fetch('./data/people.json').then(r=>r.json())
   ]);
   Object.assign(T.ShaderChunk,chunks);
+  const {takeoff,sampleAction}=await import('./traversal.js');
   const atlas=portraits();
   if(!atlas.image) await new Promise((resolve,reject)=>{
     const deadline=performance.now()+30000;
@@ -49,6 +50,33 @@ async function studio(){
     }
     return {o,hero,motion:new Locomotion(body)};
   }
+  const block=new T.Group(), box=new T.BoxGeometry();
+  scene.add(block);
+  function beam(w,h,d,x,y,z,color){
+    const m=new T.Mesh(box,new T.MeshStandardMaterial({color,roughness:.81}));
+    m.scale.set(w,h,d);m.position.set(x,y,z);block.add(m);
+  }
+  const plans={
+    climb:{kind:'climb',rise:1.2,edge:1,end:1.63,dy:1.2,duration:1.164},
+    vault:{kind:'vault',rise:1.2,edge:1,end:2.29,dy:0,duration:.696}
+  };
+  function scenery(){
+    for(const m of block.children)m.material.dispose();
+    block.clear();
+    if(!plans[move])return;
+    const deep=move==='climb', depth=deep?1.85:.14, mid=deep?1+depth/2:1;
+    beam(1.68,1.16,depth,0,.58,mid,0x374c4c);
+    for(let i=0;i<7;i++){
+      beam(1.59,.139,depth+.012,0,.10+i*.16,mid,i%2?0xa77d55:0xb98e66);
+    }
+    beam(1.74,.052,depth+.04,0,1.174,mid,0xdeb68c);
+    for(const side of [-1,1])beam(.06,1.153,depth+.03,.815*side,.577,mid,0x486461);
+  }
+  const pause=document.querySelector('#pause'), seek=document.querySelector('#seek');
+  let paused=false;
+  function setPause(v){paused=v;pause.textContent=v?'재생':'일시정지';}
+  pause.onclick=()=>setPause(!paused);
+  seek.oninput=()=>{setPause(true);dirty=true;};
   let current,angle=.22,pitch=.033,zoom=0,move='idle',jump=0;
   const select=(group,item)=>document.querySelectorAll('[data-'+group+']').forEach(b=>b.setAttribute('aria-pressed',b.dataset[group]===item));
   function choose(id){
@@ -60,6 +88,11 @@ async function studio(){
   document.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>choose(b.dataset.person));
   document.querySelectorAll('[data-move]').forEach(b=>b.onclick=()=>{
     move=b.dataset.move;select('move',move);jump=0;
+    scenery();setPause(false);seek.value=0;
+    document.querySelector('#playback').hidden=!['jump','leap','vault','climb'].includes(move);
+    if(plans[move] || move==='leap'){
+      zoom=0;angle=1.92;pitch=.11;select('view',null);
+    }
   });
   document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
     const v=b.dataset.view;
@@ -94,24 +127,36 @@ async function studio(){
     requestAnimationFrame(frame);
     if(now-last<32||document.hidden)return;
     const dt=Math.min(.06,(now-last)/1000);last=now;
-    if(reduced.matches&&move==='idle'&&!dirty)return;
+    if((paused || reduced.matches&&move==='idle')&&!dirty)return;
     dirty=false;
-    const jumping=move==='jump';
-    jump=jumping?(jump+dt)%1.5:0;
-    const t=Math.min(1,jump/.64),height=1.14*t*(1-t);
+    const plan=plans[move], leap=move==='leap', flight=takeoff(leap?6.4:0);
+    const jumping=!!plan || move==='jump' || leap;
+    const duration=plan?.duration??(2*flight.launch/9.81), cycle=duration+.8;
+    jump=!jumping?0:paused?cycle*Number(seek.value)/1000:(jump+dt)%cycle;
+    if(!paused)seek.value=1000*jump/cycle;
+    const elapsed=jump-.34, t=clamp(elapsed/duration,0,1), after=elapsed-duration;
+    const action=plan && sampleAction(plan,t);
+    const height=action?action.y:flight.launch*t*duration*(1-t);
+    const travel=action?action.d:0;
+    const air=t>0 && t<1;
+    if(plan)block.position.z=-travel;
+    shadow.position.y=plan && travel>plan.edge && plan.dy?plan.dy+.006:0;
+    shadow.visible=!(plan?.dy && travel<plan.edge && travel>plan.edge-.28);
     current.o.position.y=height;
     const still=reduced.matches&&move==='idle';
-    // Settle from the previous clip once, then keep the same pose while orbiting.
+    if(plan && !air) current.motion.body.a.air=0;
+    const speed=move==='walk'?1.55:move==='run'||leap?6.4:plan&&air?plan.end/duration:0;
     if(!still || current.motion.body.a.walk>.001 || current.motion.body.a.air>.001 || !current.motion.raw)
-      current.motion.play(still?1:dt,{sp:move==='walk'?1.55:move==='run'?4.35:0,air:height>0,
-      motion:{compression:jump>.64&&jump<.9?.55*Math.sin((jump-.64)*12.08):0}});
+      current.motion.play(still||paused?1:dt,{sp:speed,air,
+        motion:{...flight,lead:1,vy:flight.launch-9.81*t*duration,action:air?action:null,
+          compression:jumping&&after>0&&after<.32?.68*Math.sin(Math.PI*after/.32):0}});
     if(still)current.motion.body.face.setScalar(0);
     current.hero.update();
     const narrow=Math.max(1,(.424+.21*zoom)/camera.aspect);
     const compact=canvas.clientHeight<550;
-    const extent=(jumping?2.72:compact?2.68:2.38)*Math.pow(.204,zoom)*narrow;
+    const extent=(jumping?(compact?4.44:4.05):compact?2.68:2.38)*Math.pow(.204,zoom)*narrow;
     const dist=extent/(2*Math.tan(14*Math.PI/180));
-    const target=.73+zoom*(.824+height)+(jumping?.14*(1-zoom):0);
+    const target=.73+zoom*(.824+height)+(jumping?(compact?.32:.43)*(1-zoom):0);
     camera.position.set(Math.sin(angle)*dist*Math.cos(pitch),target+dist*Math.sin(pitch),Math.cos(angle)*dist*Math.cos(pitch));
     camera.lookAt(0,target,0);
     renderer.render(scene,camera);

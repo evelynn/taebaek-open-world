@@ -1,3 +1,4 @@
+import { flightPose, obstaclePose } from './traversal.js';
 // Authored heel strike, load, mid-stance, toe-off, swing, reach. Times are
 // fractions of a complete stride, shared by both sides and both speeds.
 //                             thigh / shin / foot / upper arm / forearm
@@ -82,12 +83,14 @@ export class Locomotion {
     b.rfa.rotation.x-=a.wave*1.28;
     b.rha.rotation.z+=a.wave*Math.sin(this.time*10)*.43;
     b.hips.position.set(.017*a.walk*Math.sin(body.ph),body.hy,body.pos.hips[2]);
+    if(m?.action) obstaclePose(body,m.action);
+    else if(a.air>.001 && m) flightPose(body,m);
     let target=-1;
     for(const side of ['l','r']) {
       const thigh=b[side+'th'], shin=b[side+'sh'], foot=b[side+'ft'];
-      thigh.rotation.x-=compression*.38+a.air*(side==='l'?.69:.16);
-      shin.rotation.x+=compression*.75+a.air*(side==='l'?.77:1.09);
-      foot.rotation.x-=compression*.37;
+      thigh.rotation.x-=compression*.50;
+      shin.rotation.x+=compression*.96;
+      foot.rotation.x-=compression*.46;
       // Evaluate sole height after blending, including slopes and toe-off.
       foot.updateWorldMatrix(true,false);
       const e=foot.matrixWorld.elements;

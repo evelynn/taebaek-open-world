@@ -7,9 +7,10 @@
 <link rel="stylesheet" href="fonts.css">
 <script type="importmap">{
   "imports": {
+    "./js/traversal.js": "./js/traversal.js?v=8f6234fe91",
     "three": "./vendor/three/build/three.module.js",
     "three/addons/": "./vendor/three/examples/jsm/",
-    "./js/locomotion.js": "./js/locomotion.js?v=c8b508c856",
+    "./js/locomotion.js": "./js/locomotion.js?v=ae8e30c27e",
     "./js/hikerMesh.js": "./js/hikerMesh.js?v=e8591be395",
     "./js/hikerWardrobe.js": "./js/hikerWardrobe.js?v=8e4e3a3b03",
     "./js/traveller.js": "./js/traveller.js?v=22500dfdb1",
@@ -69,6 +70,19 @@ footer p{font-size:13px;color:#485854;margin:10px auto 0;white-space:nowrap;back
  footer{bottom:max(10px,env(safe-area-inset-bottom))}
 }
 @media(max-height:510px){main{min-height:320px}footer p{display:none}#moves button{min-height:34px}.actors,.views{top:24%}}
+#seek{accent-color:var(--accent);max-width:44vw;cursor:pointer}
+#playback{background:#ffffffe0;padding:0 12px 0 4px;align-items:center;border-radius:12px;margin:0 auto 6px;gap:4px;width:fit-content}
+#playback:not([hidden]){display:flex}
+#playback button{font-size:12px;min-height:34px;padding:0 9px}
+#playback button:hover{background:#e1ebe8}
+@media(max-width:760px),(max-height:580px){
+ #moves button{padding:0 clamp(6px,1.6vw,12px);min-height:37px}
+}
+@media(max-width:475px){
+ #moves{display:grid;grid-template-columns:repeat(4,1fr);width:calc(100vw - 24px)}
+ #moves button[data-move=leap]{grid-column:span 2}
+ footer p{display:none}
+}
 </style>
 </head>
 <body>
@@ -86,14 +100,22 @@ footer p{font-size:13px;color:#485854;margin:10px auto 0;white-space:nowrap;back
     <button data-view="face" aria-pressed="false">얼굴</button>
     <button data-view="back" aria-pressed="false">후면</button>
   </nav>
-  <footer><div id="moves" role="group" aria-label="동작">
+  <footer>
+    <div id="playback" hidden>
+      <button id="pause">일시정지</button>
+      <input type="range" id="seek" min="0" max="1000" value="0" aria-label="동작 진행 위치">
+    </div>
+    <div id="moves"  role="group" aria-label="동작">
     <button data-move="idle" aria-pressed="true">서기</button>
     <button data-move="walk" aria-pressed="false">걷기</button>
     <button data-move="run" aria-pressed="false">달리기</button>
     <button data-move="jump" aria-pressed="false">점프</button>
+    <button data-move="leap" aria-pressed="false">달리며 점프</button>
+    <button data-move="vault" aria-pressed="false">넘기</button>
+    <button data-move="climb" aria-pressed="false">오르기</button>
   </div><p>드래그로 회전 · 휠 또는 두 손가락으로 확대</p></footer>
   <div id="status" role="status">모델을 불러오는 중…</div>
 </main>
-<script type="module" src="js/hikerStudio.js?v=2cc3bff30d"></script>
+<script type="module" src="js/hikerStudio.js?v=55e2013a0a"></script>
 </body>
 </html>
