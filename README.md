@@ -13,9 +13,11 @@
 
 ![태백의 아침](previews/dawn.jpg)
 
-## v1.13.0 · 도로와 건물의 표면, 차량 반사와 대기광
+## v1.14.0 · 상가 입면과 계절별 식생, 가로수 그림자
 
 [WebGPU로 시작](https://evelynn.github.io/taebaek-open-world/?renderer=webgpu) · [WebGL 2로 시작](https://evelynn.github.io/taebaek-open-world/?renderer=webgl)
+
+창대와 상가 출입구, 가까운 활엽수의 잎을 입체적으로 다듬었습니다. WebGPU에서는 창문과 외장재가 구분되고, 가로수 그림자에 나뭇잎 사이의 틈이 보입니다. [광장로에서 단계별 변경과 계절 비교](WEBGPU.md)
 
 WebGPU 모드에서 아스팔트와 보도블록, 건물 외벽에 촬영한 재질 데이터를 적용했습니다. 태백의 시각과 날씨에 따라 차체의 반사와 산 능선의 안개 색이 바뀝니다. 차량 아래와 사람 발밑의 접촉 그림자도 표시됩니다.
 

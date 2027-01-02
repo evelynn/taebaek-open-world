@@ -28,11 +28,25 @@ export function windowKit(){
     for(const y of [-.41,.41])
       g.finish(steel).tube([s*.505,y,.048],[s*.505,y,.052],.0035,.003,6,true);
   }
+  // Two overlapping sliding sashes. Recess the inner rail behind the lip.
+  g.finish(rubber).box(-.005,0,.019,.010,.482,.012);
+  g.finish(satin).box(.004,0,.036,.006,.482,.012);
+  g.finish(edge).box(.010,0,.049,.002,.482,.002);
   g.finish(steel).box(0,.522,.049,.516,.008,.062);
   g.finish(edge).box(0,.515,.109,.518,.014,.005);
   g.finish(shadow).box(0,.505,.102,.505,.004,.005);
   g.finish(satin).box(0,-.503,.063,.51,.005,.056);
   g.finish(steel).box(0,-.512,.119,.51,.012,.004);
+  return g.build();
+}
+
+// Keep the silhouette of the projecting head and sill after the close kit drops out.
+export function bayKit(){
+  const g=kit();
+  for(const s of [-1,1])g.finish(steel).box(s*.501,0,.027,.014,.51,.033);
+  g.finish(shadow).box(0,.505,.048,.516,.023,.061);
+  g.finish(satin).box(0,-.504,.057,.515,.019,.061);
+  g.finish(steel).box(0,0,.026,.009,.50,.018);
   return g.build();
 }
 
@@ -43,6 +57,17 @@ export function shopKit(){
     g.finish(steel).box(s*.492,.5,.041,.006,.5,.016);
     g.finish(satin).box(s*.487,.5,.058,.0015,.494,.003);
     g.finish(shadow).box(s*.49,.05,.052,.01,.05,.01);
+  }
+  // Folded metal lintel, underside and drip edge, separate jamb returns.
+  g.finish(shadow).box(0,.998,.205,.501,.015,.156);
+  g.finish(steel).box(0,1.014,.202,.503,.012,.176);
+  g.finish(satin).box(0,1.001,.382,.503,.024,.008);
+  g.finish(edge).box(0,1.023,.391,.504,.003,.006);
+  for(const s of [-1,1]){
+    g.finish(steel).box(s*.497,.499,.102,.006,.493,.064);
+    g.finish(edge).box(s*.493,.499,.167,.002,.492,.004);
+    g.finish(shadow).box(s*.497,.057,.116,.008,.054,.061);
+    g.finish(steel).box(s*.419,.959,.184,.005,.025,.144);
   }
   g.finish(shadow).box(0,1,.044,.5,.015,.055);
   g.finish(satin).box(0,.987,.101,.5,.004,.003);
@@ -157,7 +182,7 @@ export class FacadeParts {
       color:`float bareMetal=smoothstep(.04,.34,diffuseColor.g);
       roughnessFactor=mix(.79,.32-.13*uWet,bareMetal);
       metalnessFactor=.68*bareMetal;`});
-    for(const [type,geo,cap] of [['window',windowKit(),144],['shop',shopKit(),42],
+    for(const [type,geo,cap] of [['bay',bayKit(),160],['window',windowKit(),144],['shop',shopKit(),42],
         ['home',doorKit(false),16],['entry',doorKit(true),28]]){
       const mesh=new THREE.InstancedMesh(geo,mat,cap);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -185,7 +210,9 @@ export class FacadeParts {
         const dx=cp.x-a.x,dz=cp.z-a.z;
         if(dx*a.nx+dz*a.nz<.02 || a.tk<Math.max(.12,G.uNight.value*.34))continue;
         const r2=dx*dx+dz*dz+(cp.y-a.y)**2;
-        if(r2>(W.lowq?18*18:24*24))continue;
+        const nearby=r2<=(W.lowq?18*18:24*24);
+        if(!nearby && (a.kind!=='window' || r2>(W.lowq?32*32:48*48)))continue;
+        a.batch=nearby?a.kind:'bay';
         this.sphere.center.set(a.x,a.y,a.z);
         this.sphere.radius=Math.max(2.4,a.w*.55+a.h);
         if(fr.intersectsSphere(this.sphere)){a.dist=r2;items.push(a);}
@@ -193,7 +220,7 @@ export class FacadeParts {
     });
     items.sort((a,b)=>a.dist-b.dist);
     for(const a of items){
-      const batch=mesh[a.kind];
+      const batch=mesh[a.batch];
       if(batch.count>=batch.instanceMatrix.count*(W.lowq?.5:1))continue;
       const {x,y,z,nx,nz,w,h}=a;
       this.m.set(nz*w,0,nx,x, 0,h,0,y, -nx*w,0,nz,z, 0,0,0,1);

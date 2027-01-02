@@ -5,8 +5,9 @@ struct Beam { origin:vec4f, dir:vec4f, reach:vec4f }
 struct Scene {
   vp:mat4x4f, inverse:mat4x4f, eye:vec4f, sun:vec4f, haze:vec4f,
   land:vec4f, grid:vec4f, climate:vec4f, lamp:vec4f, beam:vec4f, shadow:mat4x4f, effects:vec4f, town:vec4f, lantern:vec4f,
-  reach:vec4f, axle:vec4f, cars:array<Beam,4>, air:vec4f, surface:vec4f, sunlight:vec4f, horizon:vec4f
+  reach:vec4f, axle:vec4f, cars:array<Beam,4>, air:vec4f, surface:vec4f, sunlight:vec4f, horizon:vec4f, season:vec4f
 }
+@group(0) @binding(11) var tenants:texture_2d<u32>;
 struct Item {
   model:mat4x4f, tint:vec4f, params:vec4f
 }
@@ -64,6 +65,43 @@ fn skinMatrix(id:u32,indices:vec4u,weights:vec4f)->mat4x4f{
   o.clip=vec4f(q.xy,(q.z+q.w)*.5,q.w);
   return o;
 }
+// Species indices match the tree generator. The same palette is used before
+// and after the transition from full branches to a distant crown.
+fn canopyTint(sp:i32,seed:f32)->vec3f{
+  let season=world.season;
+  let evergreen=mix(vec3f(.025,.072,.036),vec3f(.074,.142,.047),seed);
+  if(sp==1 || sp==4){return evergreen*select(.84,1.12,sp==1);}
+  var spring=mix(vec3f(.135,.259,.048),vec3f(.245,.396,.086),seed);
+  if(sp==3){spring=mix(vec3f(.75,.39,.47),vec3f(.92,.71,.73),seed);}
+  let summer=mix(vec3f(.034,.096,.017),vec3f(.094,.177,.049),seed);
+  var autumn=mix(vec3f(.29,.054,.012),vec3f(.56,.283,.035),seed);
+  if(sp==0){autumn=mix(vec3f(.29,.115,.019),vec3f(.49,.254,.054),seed);}
+  if(sp==3){autumn=mix(vec3f(.43,.19,.014),vec3f(.69,.42,.043),seed);}
+  return spring*season.x+summer*season.y+autumn*season.z+vec3f(.17,.127,.094)*season.w;
+}
+fn windAt(p:vec3f,root:vec3f,phase:f32)->vec3f{
+  let h=max(0.,p.y-root.y);
+  let t=world.sun.w;
+  let gust=t*1.1+dot(root.xz,vec2f(.13,.17));
+  let flutter=sin(3.7*t+phase*39.+gust)*min(1.,h*1.4);
+  return p+world.air.x*(vec3f(sin(gust)*1.35,0.,cos(gust*.89))*h*h*.00068+
+    vec3f(.045,.022,-.031)*flutter);
+}
+struct LeafSample {
+  @builtin(position) clip:vec4f,
+  @location(0) uv:vec2f,
+  @location(1) @interpolate(flat) threshold:f32
+}
+@vertex fn leafDepth(@location(0) p:vec3f,@location(3) uv:vec2f,
+ @location(4) detail:vec4f,@builtin(instance_index) id:u32)->LeafSample{
+  let item=items[id];
+  let pos=windAt((item.model*vec4f(p,1.)).xyz,item.model[3].xyz,detail.x);
+  let q=world.shadow*vec4f(pos,1.);
+  return LeafSample(vec4f(q.xy,(q.z+q.w)*.5,q.w),uv,item.params.y);
+}
+@fragment fn cutLeaf(o:LeafSample){
+  if(textureSampleLevel(image,linearSampler,o.uv,0.).a<o.threshold){discard;}
+}
 @vertex fn depth(@location(0) point:vec3f,@builtin(instance_index) id:u32)->@builtin(position) vec4f{
   let p=items[id].model*vec4f(point,1.);
   let q=world.shadow*p;
@@ -82,8 +120,12 @@ fn skinMatrix(id:u32,indices:vec4u,weights:vec4f)->mat4x4f{
     if(distance(center,world.eye.xyz)<world.grid.w){p=center;}
     o.pos=p;
     o.normal=normalize(vec3f(dir.x,.45,dir.y)+right*point.x*1.5);
-    o.tint=select(vec4f(.22,.112,.025,1.),vec4f(.044,.084,.038,1.),t.shape.w<2.);
-    o.uv=uv;o.detail=detail;o.params=vec4f(10.,0.,.02,0.);
+    let species=i32(t.shape.x*.5);
+    let seed=fract(t.shape.z);
+    o.tint=vec4f(canopyTint(species,seed),1.);
+    o.uv=vec2f(point.x+.5,point.y);
+    o.detail=vec4f(t.shape.x,t.shape.w+2.*world.season.w,t.pos.w,seed);
+    o.params=vec4f(10.,0.,0.,0.);
     let q=world.vp*vec4f(p,1.);
     o.clip=vec4f(q.xy,(q.z+q.w)*.5,q.w);
     return o;
@@ -102,16 +144,27 @@ fn skinMatrix(id:u32,indices:vec4u,weights:vec4f)->mat4x4f{
             height(ij-vec2i(0,1))-height(ij+vec2i(0,1)));
   }
   if(item.params.x==7.){
-    let bend=max(0.,point.y)*world.air.x;
-    p.x+=.025*bend*sin(world.sun.w*1.9+p.z*.68);
-    p.z+=.017*bend*cos(world.sun.w*1.37+p.x*.49);
+    p=windAt(p,model[3].xyz,detail.x);
+    let seed=fract(dot(model[3].xz,vec2f(.1721,.3783)));
+    o.projection=vec2f(seed,detail.x);
+    o.tint=vec4f(canopyTint(i32(item.params.w),seed),1.);
   }
   if(item.params.x==8.){
     let t=world.sun.w;
     p.y+=.028*sin(dot(p.xz,vec2f(1.36,.72))+t*1.7)+.014*sin(dot(p.xz,vec2f(-.82,2.21))-t*1.35);
   }
-  o.pos=p;o.normal=normalize(n+vec3f(0,1e-7,0));o.tint=color*item.tint;
+  o.pos=p;o.normal=normalize(n+vec3f(0,1e-7,0));
+  if(item.params.x!=7.){o.tint=color*item.tint;}
   o.uv=uv;o.detail=detail;o.params=item.params;
+  if(item.params.x==3. && u32(detail.x)%64u==2u){
+    let bits=u32(detail.w);
+    o.projection=vec2f(floor(detail.x/64.)-1.,f32(bits>>16u)*.01);
+    o.detail.x=2.;
+    o.detail.w=f32(bits&127u);
+    o.detail.y=detail.y/max(1.,f32((bits>>8u)&255u));
+    o.params.w=detail.y;
+    if((bits&128u)!=0u){o.detail.y=-o.detail.y;}
+  }
   if(item.params.x==13.){o.projection.x=length(model[1].xyz);}
   let q=world.vp*vec4f(p,1.);
   o.clip=vec4f(q.xy,(q.z+q.w)*.5,q.w);
@@ -304,7 +357,7 @@ fn nearbyLights(p:vec3f,n:vec3f)->vec3f{
   var spec=o.params.z;
   var coat=0.;
   var rough=.78;
-  var emission=select(vec3f(o.params.w)*base,vec3f(0.),k==4);
+  var emission=select(vec3f(o.params.w)*base,vec3f(0.),k==4 || k==3 || k==7);
   let light=1.-night;
   if(k==1){
     let uv=(o.pos.xz-world.land.xy)/world.land.zw;
@@ -336,17 +389,54 @@ fn nearbyLights(p:vec3f,n:vec3f)->vec3f{
     base=mix(vec3f(.045,.092,.05),vec3f(.24,.14,.068),clouds(o.pos.xz*.013));
   }else if(k==3 && abs(n.y)<.35 && o.detail.x<7. && o.uv.y>0.){
     let style=round(o.detail.x);
-    let pitch=max(.5,o.detail.z/max(1.,round(o.detail.w)));
-    let floorY=fract(o.uv.y/max(pitch,.1));
-    let span=max(.25,o.detail.y/max(1.,floor(o.detail.y/select(3.1,4.1,style==3.)+.15)));
-    let x=abs(fract(o.uv.x/max(.1,span))-.5);
-    let shop=style==2. && o.uv.y<3.;
-    let d=select(max(x-.31,abs(floorY-.53)-.24),max(x-.475,abs(o.uv.y-1.44)*.32-.41),shop);
-    if(d<.023){
+    let floors=max(1.,round(o.detail.w));
+    let scale=clamp(o.detail.z/(.6+3.3*floors),.6,3.);
+    let pitch=select(max(.5,o.detail.z/floors),3.3*scale,style==2.);
+    let row=i32(round(o.projection.x));
+    let shop=style==2. && row>=0 && o.uv.y<3.9*scale;
+    let first=select(0.,.6*scale,style==2. && o.uv.y>=3.9*scale);
+    let floorY=fract((o.uv.y-first)/pitch);
+    var span=max(.25,o.detail.y/max(1.,floor(o.detail.y/select(3.1,4.1,style==3.)+.15)));
+    var x=abs(fract(o.uv.x/span)-.5);
+    var d=max(x-.31,abs(floorY-.53)-.24);
+    var closed=false;
+    var bar=false;
+    if(style==2.){
+      span=max(.25,abs(o.detail.y));
+      x=abs(fract(o.uv.x/span)-.5);
+      let ribbon=o.detail.y<0.;
+      let fy=floorY*3.3;
+      d=max(x-o.projection.y/span,max(select(.9,.42,ribbon)-fy,fy-select(2.55,3.12,ribbon))/3.3);
+      if(o.uv.y>=o.detail.z){d=1.;}
+      if(shop){
+        // Each tenant can span multiple panes.
+        let count=max(1.,f32(textureLoad(tenants,vec2i(32,row),0).r));
+        span=max(.2,o.params.w/count);
+        let bay=clamp(i32(floor(o.uv.x/span)),0,31);
+        let unit=textureLoad(tenants,vec2i(bay,row),0);
+        let off=select(0.,f32(unit.b%128u),unit.a>1u);
+        let dx=(fract(o.uv.x/span)-.5)*span;
+        let edge=min(select(9.,span*.5+dx,off<.5),select(9.,span*.5-dx,off+1.5>f32(unit.a)));
+        let top=min(2.77,3.9*scale-.78);
+        d=max(.095-edge,max(.07-o.uv.y,o.uv.y-top))/3.;
+        closed=f32(unit.g)<255.*max(.12,night*.34);
+        let door=unit.a==1u || unit.b>=128u;
+        let shift=select(0.,(f32(unit.b)/254.-.5)*(span-1.5),unit.a==1u);
+        let jamb=abs(dx-shift);
+        bar=(door && abs(jamb-.47)<.032 && o.uv.y<2.14) || abs(o.uv.y-2.12)<.031 ||
+            abs(dx)>span*.5-.028 || (!door && span>2.4 && abs(dx)<.023);
+        x=.5;
+      }
+    }
+    if(closed && d<0.){
+      let rib=sin(o.uv.y*76.6)*(1.-smoothstep(.015,.05,footprint));
+      base=vec3f(.235,.25,.265)*(.8+.18*rib+.15*smoothstep(.05,.32,-d));
+      spec=.11;
+    }else if(d<.023){
       let lip=smoothstep(.0,.008,abs(d-.013));
       base=mix(vec3f(.18,.19,.19),vec3f(.037,.039,.042),lip);
       spec=.18;
-      if(d<0. && x>.008){
+      if(d<0. && x>.008 && !bar){
         base=vec3f(.015,.024,.031);
         spec=.47;
         let room=noise(floor(vec2f(o.uv.x/span,o.uv.y/pitch))+floor(o.pos.xz*.025));
@@ -380,6 +470,28 @@ fn nearbyLights(p:vec3f,n:vec3f)->vec3f{
         base*=1.-.25*(1.-smoothstep(.001,.006+footprint*.2,line))*fade;
       }
       spec=.019+.075*wet*streak;
+    }
+  }else if(k==3 && o.detail.x>24.5 && o.detail.x<26.5){
+    let wall=vec2f(dot(o.pos,vec3f(n.z,0.,-n.x)),o.pos.y);
+    if(o.detail.x<25.5){
+      // Surveyed glass: recess shade, a view-dependent skyline and venetian blinds.
+      let seed=o.detail.y;
+      let uv=vec2f(wall.x*.48,wall.y*.32+.14);
+      let room=fract(uv-vec2f(dot(view,vec3f(n.z,0.,-n.x)),view.y)*.17/max(.27,facing));
+      let blind=step(.58,seed)*smoothstep(.38,.46,room.y);
+      let slats=sin(wall.y*72.)*(1.-smoothstep(.018,.05,footprint));
+      let glow=step(.79,seed)*night;
+      base=base*(.37+.24*room.y)+vec3f(.095,.081,.067)*blind*(.82+.18*slats);
+      base*=.7+.3*smoothstep(.01,.14,room.y);
+      emission+=vec3f(.51,.28,.13)*glow*(.52+.48*room.y);
+      spec=.59;rough=.16;
+    }else{
+      let tile=max(o.detail.yz,vec2f(.04));
+      let uv=wall/tile;
+      let edge=(.5-abs(fract(uv)-.5))*tile;
+      let line=1.-smoothstep(.003,.014+footprint*.22,min(edge.x,edge.y));
+      base*=(.925+.15*noise(floor(uv)))*(1.-.49*line*(1.-smoothstep(.03,.15,footprint)));
+      spec=.075+.15*wet;
     }
   }else if(k==3){
     let seam=abs(fract(o.uv.x*2.9)-.5);
@@ -453,15 +565,26 @@ fn nearbyLights(p:vec3f,n:vec3f)->vec3f{
     base*=(.61+.78*detail.b)*(.54+.46*detail.a)*mix(.96,.45+.55*bevel,proximity)*(1.-.32*wet);
     spec=.025+wet*(.12+.23*detail.b);
   }else if(k==7){
-    base*=mix(vec3f(.54,.24,.048),vec3f(.11,.28,.045),world.climate.w);
+    let crown=normalize(o.normal);
+    let leafTone=fract(o.projection.y*7.3+o.projection.x);
+    base=o.tint.rgb*(.38+1.09*tex.r)*(.86+.25*crown.y)*(.77+.44*leafTone);
+    n=crown;
+    spec=.016+.035*wet;
   }else if(k==10){
-    let shape=(o.uv-vec2f(.5,.62))*vec2f(2.24,2.7);
-    let fleck=noise(floor(o.uv*37.));
-    if(length(shape)>.82+fleck*.28){
-      if(abs(o.uv.x-.5)>.023 || o.uv.y>.4){discard;}
-      base=vec3f(.086,.043,.028);
+    if(textureDimensions(image).x>1u){
+      let lod=clamp(log2(128.*footprint/max(.5,o.detail.z)),0.,4.);
+      let margin=.004*exp2(ceil(lod));
+      let uv=(round(o.detail.xy)+clamp(o.uv,vec2f(margin),vec2f(1.-margin)))/vec2f(10.,4.);
+      let tree=textureSampleLevel(image,reliefSampler,uv,lod);
+      if(tree.a<mix(.36,.17,lod*.25)){discard;}
+      let shade=(.34+tree.r*1.35)*(.83+.28*tree.g)*(.53+.57*o.uv.y);
+      base=mix(o.tint.rgb*shade,vec3f(.117,.077,.046)*(.44+tree.r),tree.b);
     }else{
-      base=mix(o.tint.rgb,vec3f(.055,.115,.038),world.climate.w)*(.45+fleck*.38+o.uv.y*.35);
+      let shape=(o.uv-vec2f(.5,.62))*vec2f(2.24,2.7);
+      if(length(shape)>.86+noise(floor(o.uv*37.))*.22){
+        if(abs(o.uv.x-.5)>.023 || o.uv.y>.4){discard;}
+        base=vec3f(.086,.043,.028);
+      }
     }
   }else if(k==8){
     let grid=vec2i((o.pos.xz-world.land.xy)/world.grid.x);
@@ -474,23 +597,27 @@ fn nearbyLights(p:vec3f,n:vec3f)->vec3f{
   let lambert=max(0.,dot(n,sun));
   let snow=world.climate.y*smoothstep(.54,.95,n.y);
   base=mix(base,vec3f(.78,.85,.89),snow);
-  let sp=world.shadow*vec4f(o.pos+n*.026,1.);
+  let step=1./f32(textureDimensions(shade).x);
+  let texelWidth=2.*step/max(.001,length(vec3f(world.shadow[0].x,world.shadow[1].x,world.shadow[2].x)));
+  let slope=sqrt(max(0.,1.-lambert*lambert));
+  let sp=world.shadow*vec4f(o.pos+n*(.16+.59*slope)*texelWidth,1.);
   let coord=sp.xy*vec2f(.5,-.5)+.5;
-  let depthRef=.5+.5*sp.z-.0003;
+  let depthRef=.5+.5*sp.z-texelWidth*(.21+.22*slope)/279.8;
   var visibility=1.;
   if(sun.y>0. && all(abs(sp.xyz)<vec3f(1.))){
-    if(world.air.w<.5){
-      // The comparison sampler already filters four adjacent depth values.
-      visibility=textureSampleCompareLevel(shade,compare,coord,depthRef);
-    }else{
-    let step=vec2f(1.)/vec2f(textureDimensions(shade));
-    let offset=step*.72;
-    visibility=.25*(textureSampleCompareLevel(shade,compare,coord+offset,depthRef)+
-      textureSampleCompareLevel(shade,compare,coord-offset,depthRef)+
-      textureSampleCompareLevel(shade,compare,coord+offset*vec2f(1,-1),depthRef)+
-      textureSampleCompareLevel(shade,compare,coord+offset*vec2f(-1,1),depthRef));
+    // Fixed, rotated taps keep thin branch edges stable while walking.
+    visibility=textureSampleCompareLevel(shade,compare,coord,depthRef);
+    if(world.air.w>.5 || dist<16.){
+      let radius=step*(.81+.43*slope);
+      let a=radius*vec2f(.93,.36);
+      let b=vec2f(-a.y,a.x);
+      let ring=textureSampleCompareLevel(shade,compare,coord+a,depthRef)+
+               textureSampleCompareLevel(shade,compare,coord-a,depthRef)+
+               textureSampleCompareLevel(shade,compare,coord+b,depthRef)+
+               textureSampleCompareLevel(shade,compare,coord-b,depthRef);
+      visibility=.28*visibility+.18*ring;
     }
-    visibility=mix(visibility,1.,smoothstep(.75,.99,max(abs(sp.x),abs(sp.y))));
+    visibility=mix(visibility,1.,smoothstep(.81,.995,max(abs(sp.x),abs(sp.y))));
   }
   let skyLight=vec3f(.72,.85,1.);
   let bounce=vec3f(.66,.535,.43);

@@ -111,9 +111,15 @@ export function wall(g, signs, b, i) {
   const tiles=(s,h,w,v,colour,u,t,out=.08)=>box(s,h,w,v,colour,out,.11,26,u,t);
   function pane(s,h,w,v,n=2,colour=blue,frame=ink,split=.35,out=.19) {
     box(s,h,w,v,frame,out,.14);
+    // Recess the glazing between the returns. All projections use roadRoom.
+    for(const side of [-1,1])box(s+side*(w*.5-.034),h,.068,v,frame,out+.087,.108);
+    box(s,h-v*.5+.022,w+.036,.078,'#798088',out+.167,.193);
+    box(s,h-v*.5-.014,w+.036,.032,'#434951',out+.174,.03);
+    box(s,h+v*.5-.022,w,.056,frame,out+.113,.134);
     const pitch=(w-.108)/n;
     for(let j=0;j<n;j++) {
       const x=s+(j-(n-1)/2)*pitch;
+      if(j)box(x-pitch*.5,h,.047,v-.074,frame,out+.076,.095);
       box(x,h,pitch-.062,v-.16,colour,out+.025,.042,25,((j+3)*17+i*7+Math.round(h*9))%19/19);
     }
     if(split) box(s,h+v*(split-.5),w-.04,.056,frame,out+.057,.043);
