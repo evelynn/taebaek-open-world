@@ -166,13 +166,16 @@ async function boot() {
     g.store('taebaek-avatar',g.newAvatar);
   });
   const pace=phonePacer();
+  let entering=false;
   const frame = dt => { g.pads(dt); eye(R.cam); if (g.mode === 'title') { const focus=opening.camera(R.cam,dt);
 
 
     g.near = []; g.train.update(dt); if (!focus.remote) traffic.update(dt, { ...focus, inCar: true, cars: [] }, []); world(dt,focus); } else { if (!ui.open || g.mode === 'train') g.update(ui.open ? dt * .25 : dt); g.camera(dt); world(ui.open === 'time' || !ui.open ? dt : 0, g.focus()); ui.tick(dt); } const u = R.final.uniforms; u.uHurt.value = clamp(g.hurtT * .8 + (g.hp < 30 && g.mode !== 'title' ? (30 - g.hp) / 60 : 0)); u.uSpeed.value = g.mode==='car' || g.mode==='bus' ? clamp((Math.abs(g.car?.fw ?? g.transit.rider?.run.vehicle?.sp ?? 0)-6)/14) : 0; u.uWarm.value = clamp(1 - Math.abs(sky.lightDir.y - .16) * 3.2) * (1 - sky.night) * .8; R.glass=g.mode!=='title' && g.set.glass!==false; R.draw(dt, sky.exposure);
     if(g.free) document.getElementById('vf-wipe').hidden=R.lens.amount<.06;
-    opening.afterDraw(); };
-  let bn = 0, bt = 0; const loop = now => { if (self.bootFailed) return; requestAnimationFrame(loop); if (document.hidden || self.GLLOST || (!R.gpu && r.getContext().isContextLost())) { last = now; return; } if(R.gpu?.busy)return; if(!pace(now,q,(px,pixels)=>{
+    opening.afterDraw();
+    if (document.body.dataset.entering) delete document.body.dataset.entering;
+  };
+  let bn = 0, bt = 0; const loop = now => { if (self.bootFailed) return; requestAnimationFrame(loop); if (document.hidden || self.GLLOST || (!R.gpu && r.getContext().isContextLost())) { last = now; return; } if(entering || R.gpu?.busy)return; if(!pace(now,q,(px,pixels)=>{
       q.px=px;
       q.pixels=pixels;
       R.setQuality(q);
@@ -206,7 +209,21 @@ async function boot() {
   addEventListener('pointercancel',e=>{if(drag?.[2]===e.pointerId)releaseDrag();});
   document.addEventListener('visibilitychange',releaseDrag);
   canvas.addEventListener('pointerdown', e => { if (drag || ui.open || g.mode === 'title') return; if (g.story.tap()) return; if (g.free && locked) g.story.shutter(); if (e.pointerType === 'mouse' && !locked) lock(); drag = [e.clientX, e.clientY, e.pointerId, e.clientX, e.clientY]; }); addEventListener('pointermove', e => { if (document.pointerLockElement === canvas) g.mouse(e.movementX, e.movementY); else if (!ui.open && drag && e.pointerId === drag[2]) { const k = e.pointerType === 'touch' ? 2.4 : 1.6; g.mouse((e.clientX - drag[0]) * k, (e.clientY - drag[1]) * k); drag[0] = e.clientX; drag[1] = e.clientY; } }); addEventListener('pointerup', e => { if (drag && e.pointerId === drag[2]) { if (g.free && !locked && Math.hypot(e.clientX - drag[3], e.clientY - drag[4]) < 6) g.story.shutter(); drag = null; } }); addEventListener('wheel', e => { if (g.free) { if(g.keys.KeyB){g.focusWheel(e.deltaY);return;} R.cam.fov = clamp(R.cam.fov + e.deltaY * .02, 12, 95); g.fov = R.cam.fov; R.cam.updateProjectionMatrix(); } else if (!ui.open && g.mode !== 'title' && Math.abs(e.deltaY) > 30) g.view = clamp(g.view + (e.deltaY > 0 ? (g.view === 2 ? -2 : g.view === 0 ? 1 : 0) : (g.view === 1 ? -1 : g.view === 0 ? 2 : 0)), 0, 2); }, { passive: true });
-  const go = c => { au.start(); opening.begin(c); if(!c) g.changeAvatar(g.newAvatar); g.begin(c); canvas.focus(); lock(); }; $('b-new').addEventListener('click', () => go(false)); g.resume = d => { ui.close(1); g.saved = d; go(true); }; $('b-load').addEventListener('click', () => ui.show('save')); if (g.saved || g.slots().some(s => g.valid(s?.d))) $('b-load').hidden = false; addEventListener('pagehide', () => g.save()); document.addEventListener('visibilitychange', () => { if (document.hidden) g.save(); }); if (g.valid(g.saved)) { $('b-new').textContent = '처음부터'; $('b-new').classList.add('alt'); $('b-cont').classList.remove('alt'); $('b-cont').parentNode.prepend($('b-cont')); $('b-cont').hidden = false; $('b-cont').addEventListener('click', () => go(true)); }
+  const go = resume => {
+    if (g.mode !== 'title') return;
+    au.start();
+    opening.begin(resume);
+    if (!resume) g.changeAvatar(g.newAvatar);
+    g.begin(resume);
+    canvas.focus();
+    lock();
+    // Let the browser paint the HUD and acknowledge the click before the
+    // first street frame, which may compile additional shaders on WebGL.
+    document.body.dataset.entering = '1';
+    entering = true;
+    requestAnimationFrame(() => { entering = false; });
+  };
+  $('b-new').addEventListener('click', () => go(false)); g.resume = d => { ui.close(1); g.saved = d; go(true); }; $('b-load').addEventListener('click', () => ui.show('save')); if (g.saved || g.slots().some(s => g.valid(s?.d))) $('b-load').hidden = false; addEventListener('pagehide', () => g.save()); document.addEventListener('visibilitychange', () => { if (document.hidden) g.save(); }); if (g.valid(g.saved)) { $('b-new').textContent = '처음부터'; $('b-new').classList.add('alt'); $('b-cont').classList.remove('alt'); $('b-cont').parentNode.prepend($('b-cont')); $('b-cont').hidden = false; $('b-cont').addEventListener('click', () => go(true)); }
   function festivalList() {
     const list=$('fest-list');
     list.replaceChildren();

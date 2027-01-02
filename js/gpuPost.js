@@ -182,6 +182,10 @@ export class GpuPost {
     this.values=new Float32Array(80);
     this.previous=new Float32Array(16);
     this.index=0;this.valid=false;
+    // The title frame runs before start() detects the display. The initial
+    // canvas was configured for SDR, including on an HDR-capable monitor.
+    this.active=false;
+    this.linear=false;
     this.mode='auto';
     this.media=matchMedia('(dynamic-range: high)');
     this.refresh=()=>this.configure();
@@ -300,7 +304,7 @@ export class GpuPost {
     };
     if(q.bloom)pass(this.blur,this.prefilter,[this.glow]);
     const target=photo?this.photo:this.gpu.ctx;
-    pass(hdr?this.hdr:this.sdr,this.groups[+hdr][this.index],
+    pass(hdr?this.hdr:this.sdr,this.groups[hdr?1:0][this.index],
       [target.getCurrentTexture().createView(),this.memory[1-this.index]]);
     if(!photo){
       this.previous.set(uniforms.subarray(0,16));

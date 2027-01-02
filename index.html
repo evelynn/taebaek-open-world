@@ -12,13 +12,13 @@
 :root{color-scheme:light;font-synthesis:none;--paper:#f7f2e6;--ink:#221c15;--mute:#6d6150;--line:#d8ccb4;--red:#b3261e;--gold:#b87a1a;--sky:#1f5fa8;--f:"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif}
 *{box-sizing:border-box;min-width:0}body{word-break:keep-all;overflow-wrap:break-word}html,body{margin:0;height:100%;overflow:hidden;background:#20262b;color:var(--ink);font:16px/1.55 var(--f)}
 [hidden]{display:none!important}button{font:inherit;color:inherit;cursor:pointer}:focus-visible{outline:3px solid #f0b429;outline-offset:2px}
-#c{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none;touch-action:none;transition:opacity .9s}#gpu-world,#hdr-screen{position:fixed;inset:0;width:100%;height:100%;display:block;pointer-events:none}#c.gpu-source,#c.hdr-source{opacity:0!important;transition:none}body[data-wait]{background:linear-gradient(#7fa6c4,#cfd8d6 56%,#7c8a66 56.4%,#3a4530)}body[data-wait] #gpu-world,body[data-wait] #c{opacity:0}#wait{display:none}body[data-wait] #wait{display:block;position:fixed;right:clamp(16px,3vw,40px);bottom:clamp(16px,3vw,36px);z-index:21;margin:0;padding:8px 14px;border-radius:4px;background:rgba(20,16,10,.62);color:#fff;font-weight:700;font-size:15px}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none;touch-action:none;transition:opacity .9s}#gpu-world,#hdr-screen{position:fixed;inset:0;width:100%;height:100%;display:block;pointer-events:none}#c.gpu-source,#c.hdr-source{opacity:0!important;transition:none}body[data-wait]{background:linear-gradient(#7fa6c4,#cfd8d6 56%,#7c8a66 56.4%,#3a4530)}body[data-wait] #gpu-world,body[data-wait] #c{opacity:0}#wait{display:none}body[data-wait] #wait,body[data-entering] #wait{display:block;pointer-events:none;position:fixed;right:clamp(16px,3vw,40px);bottom:clamp(16px,3vw,36px);z-index:21;margin:0;padding:8px 14px;border-radius:4px;background:rgba(20,16,10,.62);color:#fff;font-weight:700;font-size:15px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
-<meta name="taebaek-build" content="v1.12.0">
+<meta name="taebaek-build" content="v1.12.1">
 <script type="importmap">{
   "imports": {
-    "./js/gpuPost.js": "./js/gpuPost.js?v=0761124012",
+    "./js/gpuPost.js": "./js/gpuPost.js?v=1cafa67be0",
     "./js/signs.js": "./js/signs.js?v=195cc69d7e",
     "./js/backend.js": "./js/backend.js?v=efdbeebdd6",
     "./js/worldWGSL.js": "./js/worldWGSL.js?v=3dd759977a",
@@ -129,7 +129,7 @@
     <button id="fest-toggle" aria-controls="fest-list" aria-expanded="false">계절 축제</button>
     <div id="fest-list" aria-label="계절 축제" hidden></div>
   </div>
-  <footer><details id="attribution"><summary>지도 및 제작 정보</summary><small>태백 오픈월드 v1.12.0 · 지도 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap 기여자</a> · 건물 국토교통부 GIS건물통합정보, © <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a>(ODbL) · 상호 소상공인시장진흥공단 상가(상권)정보 · 위성 <a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless</a> by EOX IT Services GmbH · 지형 Terrain Tiles · 헤드폰을 끼면 더 좋습니다</small></details>
+  <footer><details id="attribution"><summary>지도 및 제작 정보</summary><small>태백 오픈월드 v1.12.1 · 지도 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap 기여자</a> · 건물 국토교통부 GIS건물통합정보, © <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a>(ODbL) · 상호 소상공인시장진흥공단 상가(상권)정보 · 위성 <a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless</a> by EOX IT Services GmbH · 지형 Terrain Tiles · 헤드폰을 끼면 더 좋습니다</small></details>
     <div class="locator"><i></i> 강원특별자치도 태백시 <span>37°10′ N　128°59′ E</span></div>
   </footer>
   <section id="panorama" aria-label="풍경 감상" hidden>
@@ -301,6 +301,6 @@ body[data-mode="error"] #lt{max-width:100%;text-align:center;line-height:1.65;wo
   self.bootProgress();
 })();
 </script>
-<script type="module" src="js/main.js?v=47efadec51" onerror="bootFail()"></script>
+<script type="module" src="js/main.js?v=41ae4f0cb5" onerror="bootFail()"></script>
 </body>
 </html>
