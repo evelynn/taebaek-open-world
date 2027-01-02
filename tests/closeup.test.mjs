@@ -182,3 +182,51 @@ test('shadow-only leaf batches use their alpha masks, light bounds and triangle 
   leaves.geometry=new T.PlaneGeometry(1,1,140,140);
   assert.equal(project(),0);
 });
+
+const {roomTenants,unpackRoom}=await import('../js/shopMaps.js');
+const {shopLights,visibleGrass,buildFacadeCells,drawFacade}=await import('../js/webgpu.js');
+test('tenant codes address the base slice and optional display without changing bay counts',()=>{
+  const src=new Uint8Array(264);
+  src.set([1,64,10,2,2,77,80,1]);src[128]=2;src[132]=2;src[260]=1;
+  const mapped=roomTenants(src,[['cafe',0,false],['cafe',1,true],['hotel',2,false]]);
+  assert.deepEqual([...mapped.slice(0,8)],[129,64,10,2,3,77,80,1]);
+  assert.equal(src[0],1);assert.equal(mapped[128],2);
+  assert.equal(mapped[132],3);assert.equal(mapped[260],1);
+  const sheet=new Uint8Array(4*8*4);
+  sheet.set([76,81,139,255],60);sheet[124]=111;
+  assert.deepEqual([...unpackRoom(sheet,15,1,1)],[76,81,139,111]);
+});
+test('grass budget keeps near blades and skips hidden and out-of-range patches',()=>{
+  const src=[9,0,0,1, -1,0,0,2, 2,0,0,3, 11,0,0,4];
+  const rings=Array.from({length:20},()=>[]),view={intersectsSphere:b=>b.center.x>0};
+  for(const n of [1,3]){
+    const out=new Float32Array(n*4);
+    assert.equal(visibleGrass(src,4,new T.Vector3(),10,view,new T.Sphere(),out,rings),Math.min(n,2));
+    assert.deepEqual([...out.slice(0,4)],[2,0,0,3]);
+  }
+});
+test('night spill follows open bays and corrected door centres once per building',()=>{
+  const tenant=(tk,z)=>({door:{x:0,z,nx:1,nz:0,offset:2},w:5,t:{tk,rm:1}});
+  const b={ten:[tenant(.2,-2),tenant(.8,6),tenant(.9,0),tenant(.9,45)],y:0};
+  const world={near:(grid,x,z,visit)=>{visit(b);visit(b);visit({...b,retired:true});}};
+  const out=new Float32Array(64),eye={x:1,y:1.6,z:0};
+  assert.equal(shopLights(world,eye,0,8,out),0);
+  assert.equal(shopLights(world,eye,1,8,out),2);
+  assert.equal(out[2],2);assert.ok(out[7]>0);
+  assert.equal(shopLights(world,eye,1,1,out),1);
+  assert.equal(shopLights(world,{...eye,x:-10},1,1,out),0);
+});
+test('facade batches keep long walls visible and coalesce adjacent runs',()=>{
+  const p=new T.Float32BufferAttribute([0,0,0,1,0,0,1,1,0, 15,0,0,16,0,0,16,1,0, 22,0,0,42,0,0,23,1,0],3);
+  const src=new Uint16Array([6,7,8,0,1,2,3,4,5]);
+  const {data,cells}=buildFacadeCells(p,src,10);
+  assert.equal(src[0],6);
+  assert.deepEqual([...data],[0,1,2,3,4,5,6,7,8]);
+  const calls=[],pass={drawIndexed:(...args)=>calls.push(args)};
+  const draw=f=>drawFacade(pass,cells,{intersectsBox:f},17);
+  assert.deepEqual(draw(()=>true),{calls:1,tri:3});
+  assert.deepEqual(draw(b=>b.max.x>41),{calls:1,tri:1});
+  assert.deepEqual(calls[1],[3,1,6,0,17]);
+  assert.deepEqual(draw(b=>b.max.x>41||b.min.x<1),{calls:2,tri:2});
+  assert.deepEqual(draw(()=>false),{calls:0,tri:0});
+});

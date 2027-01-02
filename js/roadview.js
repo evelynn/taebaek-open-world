@@ -137,7 +137,31 @@ export function wall(g, signs, b, i) {
     g.quad(p(-1,reach),p(1,reach),p(1,.02),p(-1,.02),[.305*nx,.952,.305*nz]);
     g.quad(p(-1,.02),p(1,.02),p(1,reach),p(-1,reach),[-.305*nx,-.952,-.305*nz]);
     box(s,h-reach*.32-.067,w,.148,colour,reach+.02,.04);
-    for(const t of [-1,1])box(s+t*(w/2-.14),h-reach*.32-.04,.038,.054,ink,reach,reach);
+    // Sewn hems follow the slope. End stays and hinges remain within the
+    // measured projection even on the narrowest pavement.
+    const lower=h-reach*.32-.067;
+    box(s,lower-.056,w,.016,'#f0dcc1',reach+.023,.009);
+    const bolt=(a,b,r,c)=>{
+      const tone=col(c);
+      g.cur.color=[tone.r,tone.g,tone.b];
+      g.tube(a,b,r,r,6,true);
+    };
+    const count=Math.ceil(w/.88);
+    for(let i=1;i<count;i++){
+      const u=i*2/count-1;
+      const a=p(u,.024),b=p(u,reach);
+      a[1]+=.006;b[1]+=.006;
+      bolt(a,b,.006,'#846d61');
+    }
+    for(const t of [-1,1]){
+      const x=s+t*(w/2-.14);
+      const hinge=pos(x,lower+.026,reach-.038);
+      box(x,lower+.046,.038,.042,ink,reach,reach);
+      bolt(pos(x,h-.025,.055),hinge,.017,'#727368');
+      bolt(pos(x,lower-.19,.055),hinge,.014,'#535250');
+      box(x,lower-.112,.075,.27,'#383732',.075,.045);
+      box(x,lower+.024,.08,.06,'#b2a997',reach-.025,.06);
+    }
   }
   // Inset glazing with a circular or semi-elliptical head.
   function arc(s,h,w,v,colour,half=false,out=.18) {

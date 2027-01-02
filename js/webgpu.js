@@ -1,3 +1,4 @@
+import {shopMaps,roomTenants} from './shopMaps.js';
 import { surfaceMaps } from './surfaceMaps.js';
 import { GpuPost } from './gpuPost.js';
 // Native 3D renderer. Keep Three.js for simulation, culling and source assets.
@@ -5,6 +6,7 @@ import { GpuPost } from './gpuPost.js';
 import {mat4} from '../vendor/wgpu-matrix/wgpu-matrix-3.4.0.js';
 import {THREE as T,G,SHADE} from './core.js';
 import {W} from './world.js';
+import {DEF,NAMES} from './rooms.js';
 import {h11} from './trim.js';
 import {shader} from './worldWGSL.js';
 
@@ -51,9 +53,9 @@ const blend={color:{srcFactor:'src-alpha',dstFactor:'one-minus-src-alpha'},
   // should attenuate it, not introduce shiny patches on dry ground.
   alpha:{srcFactor:'zero',dstFactor:'one-minus-src-alpha'}};
 const vec=new T.Vector3(),normal=new T.Vector3();
-const kinds={terrain:1,far:2,farS:2,facade:3,carbody:4,carwheel:5,walk:6,fern:7,rsign2:9,imp:10};
+const kinds={terrain:1,trunk:16,trunkP:16,far:2,farS:2,facade:3,carbody:4,carwheel:5,walk:6,yard:15,fern:7,rsign2:9,imp:10};
 // farS shares the mountain surface. Its displacement is WebGL-only.
-const skip=new Set(['grass','blob','shadow','farS']);
+const skip=new Set(['blob','shadow','farS']);
 const colours={soil:0x706454,gutter:0x756f66,rwall:0x958e83,redkerb:0xa24c41,
   turf:0x55742a,polec:0x9c9996,wall1:0xa19383,weldmesh:0x475054,lotpath:0x84786d};
 const tint=new T.Color(),identityMatrix=new T.Matrix4();
@@ -74,7 +76,7 @@ export function facadeProfile(length,seed,floors){
 export function vertices(o,k){
   const a=o.geometry.attributes,p=a.position,n=a.normal,uv=k===3?a.aU:k===9?a.aQ:a.uv;
   const buf=new ArrayBuffer(p.count*stride),u=new Uint8Array(buf),f=new Float32Array(buf);
-  const c=k===9?a.aC:a.color||a.aCo,square=c?.normalized&&c.itemSize===4;
+  const c=k===9?a.aC:k===15?a.aK:a.color||a.aCo,square=c?.normalized&&c.itemSize===4;
 
   for(let i=0,j=0,b=0;i<p.count;i++,j+=11,b+=stride){
     vec.fromBufferAttribute(p,i);
@@ -95,7 +97,10 @@ export function vertices(o,k){
     if(k===7 && a.aW){
       f[j+7]=a.aW.getX(i);f[j+8]=a.aW.getY(i);
     }
-    if(k===6 && a.aK){
+    if(k===15){
+      f[j+5]=a.aT.getX(i);f[j+6]=a.aT.getY(i);
+      f[j+7]=a.aT.getZ(i);f[j+8]=a.aT.getW(i);
+    }else if(k===6 && a.aK){
       f[j+7]=a.aK.getX(i);f[j+8]=a.aK.getY(i);
     }else if(k===9)f[j+7]=a.aT.getX(i);
     else if(k===3 && a.aS && a.aV){
@@ -143,6 +148,104 @@ function streetMap(d){
   return surface;
 }
 const imageUsage=()=>GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST|GPUTextureUsage.RENDER_ATTACHMENT;
+// Reuse the terrain generator's road and building exclusions. Select tufts
+// in near-to-far rings so a full budget never cuts a bare stripe across the view.
+export function visibleGrass(src,count,eye,radius,frustum,probe,out,buckets){
+  for(const b of buckets)b.length=0;
+  const r2=radius*radius;
+  probe.radius=.56;
+  for(let i=0;i<count*4;i+=4){
+    const d=(src[i]-eye.x)**2+(src[i+2]-eye.z)**2+(src[i+1]-eye.y)**2;
+    if(d>=r2)continue;
+    probe.center.set(src[i],src[i+1]+.13,src[i+2]);
+    if(!frustum.intersectsSphere(probe))continue;
+    buckets[Math.floor(d/r2*buckets.length)].push(i);
+  }
+  let n=0;
+  for(const b of buckets)for(const i of b){
+    if(n>=out.length)return n/4;
+    out[n++]=src[i];out[n++]=src[i+1];out[n++]=src[i+2];out[n++]=src[i+3];
+  }
+  return n/4;
+}
+// Represent an open shop by a line across its own facade. Use the actual
+// door offset, not the footprint centre, for irregular and corner buildings.
+export function shopLights(world,eye,night,limit,u){
+  if(night<.01)return 0;
+  const seen=new Set(),pool=[];
+  world.near(world.bg,eye.x,eye.z,b=>{
+    if(!b.ten || seen.has(b) || b.retired)return;
+    seen.add(b);
+    for(const {t,door,w} of b.ten){
+      if(!door || !(w>0) || !(t.tk>=Math.max(.12,night*.34)))continue;
+      const {nx,nz,offset}=door;
+      const x=door.x-nz*offset,z=door.z+nx*offset;
+      const dx=eye.x-x,dz=eye.z-z;
+      const along=Math.max(0,Math.abs(dx*nz-dz*nx)-w*.5);
+      const across=dx*nx+dz*nz;
+      const d2=along*along+across*across+(eye.y-b.y-1.4)**2;
+      if(d2<28*28 && across> -4){
+        const lt=DEF[NAMES[t.rm]]?.lt;
+        pool.push({x,y:b.y+1.58,z,w,nx,nz,d2,blue:lt?.[2]??.76,power:lt?.[3]??1});
+      }
+    }
+  });
+  pool.sort((a,b)=>a.d2-b.d2);
+  const count=Math.min(pool.length,limit);
+  for(let i=0;i<count;i++){
+    const {x,y,z,w,nx,nz,d2,blue,power}=pool[i];
+    const fade=Math.min(1,(784-d2)/360);
+    u.set([x,y,z,Math.max(.25,w*.5-.16),nx,nz,blue,fade*power],i*8);
+  }
+  return count;
+}
+
+// Reorder only the GPU copy of static facade indices. Centroids select
+// cells, but bounds include every corner (a long roof may cross cells).
+export function buildFacadeCells(p,index,width=56){
+  const groups=new Map(),ids=new Uint32Array(index.length/3),cells=[];
+  const point=new T.Vector3();
+  for(let i=0;i<index.length;i+=3){
+    const a=index[i],b=index[i+1],c=index[i+2];
+    const x=Math.floor((p.getX(a)+p.getX(b)+p.getX(c))/(width*3));
+    const z=Math.floor((p.getZ(a)+p.getZ(b)+p.getZ(c))/(width*3));
+    const key=x*65536+z;
+    let cell=groups.get(key);
+    if(!cell){
+      cell={key,id:cells.length,box:new T.Box3(),size:0,start:0,next:0};
+      cells.push(cell);groups.set(key,cell);
+    }
+    for(let j=i;j<i+3;j++)cell.box.expandByPoint(point.fromBufferAttribute(p,index[j]));
+    cell.size+=3;
+    ids[i/3]=cell.id;
+  }
+  const data=new index.constructor(index.length),ordered=cells.slice().sort((a,b)=>a.key-b.key);
+  let pos=0;
+  for(const cell of ordered){
+    cell.box.expandByScalar(.12);
+    cell.start=cell.next=pos;
+    pos+=cell.size;
+  }
+  for(let i=0;i<index.length;i+=3){
+    const cell=cells[ids[i/3]];
+    data[cell.next++]=index[i];data[cell.next++]=index[i+1];data[cell.next++]=index[i+2];
+  }
+  return {data,cells:ordered};
+}
+export function drawFacade(pass,cells,frustum,offset){
+  let start=0,size=0,calls=0,tri=0;
+  for(const c of cells){
+    if(!frustum.intersectsBox(c.box))continue;
+    if(size && start+size!==c.start){
+      pass.drawIndexed(size,1,start,0,offset);calls++;size=0;
+    }
+    if(!size)start=c.start;
+    size+=c.size;tri+=c.size/3;
+  }
+  if(size){pass.drawIndexed(size,1,start,0,offset);calls++;}
+  return {calls,tri};
+}
+
 export class GpuWorld{
   static async create(app){
     const adapter=await navigator.gpu.requestAdapter({powerPreference:'high-performance'});
@@ -169,7 +272,8 @@ export class GpuWorld{
     this.ctx.configure({device:d,format:this.format,alphaMode:'opaque'});
     this.cache=new Map();this.textures=new Map();
     this.data=new Float32Array(MAX*itemSize);
-    this.uniforms=new Float32Array(168);
+    this.uniforms=new Float32Array(236);
+    this.shopUniforms=this.uniforms.subarray(172);
     const radius=app.q.pixels?32:38;
     this.sun=new T.OrthographicCamera(-radius,radius,radius,-radius,.2,280);
     this.focus=new T.Vector3();
@@ -199,6 +303,7 @@ export class GpuWorld{
     if(this.stopped)return;
     this.stopped=true;
     this.materials?.dispose();
+    this.rooms?.dispose();
     this.treeLoad?.abort();
     this.post?.dispose();
     this.canvas.remove();this.ctx.unconfigure();
@@ -219,7 +324,9 @@ export class GpuWorld{
       {binding:7,visibility:F,texture:{}},
       {binding:8,visibility:F,texture:{viewDimension:'2d-array'}},
       {binding:9,visibility:F,sampler:{}},{binding:10,visibility:F,texture:{}},
-      {binding:11,visibility:F,texture:{sampleType:'uint'}}
+      {binding:11,visibility:F,texture:{sampleType:'uint'}},
+      {binding:12,visibility:F,texture:{viewDimension:'2d-array'}},
+      {binding:13,visibility:V,buffer:{type:'read-only-storage'}}
     ]});
     const tex=this.tex=d.createBindGroupLayout({entries:[{binding:0,visibility:F,texture:{}}]});
     const lighting=d.createBindGroupLayout({entries:[
@@ -307,6 +414,9 @@ export class GpuWorld{
     for(const g of cells)trees.set(g.attributes.a0.data.array,this.treeOffsets.get(g)*8);
     forest.unmap();
     this.scene=d.createBuffer({size:this.uniforms.byteLength,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
+    this.blades=new Float32Array(4*(this.app.q.pixels?480:1440));
+    this.rings=Array.from({length:20},()=>[]);
+    this.grass=d.createBuffer({size:this.blades.byteLength,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST});
     this.items=d.createBuffer({size:this.data.byteLength,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST});
     const h=d.createTexture({size:[W.nx,W.nz],format:'r32float',usage:GPUTextureUsage.COPY_DST|GPUTextureUsage.TEXTURE_BINDING});
     d.queue.writeTexture({texture:h},W.H,{bytesPerRow:W.nx*4},[W.nx,W.nz]);
@@ -314,7 +424,8 @@ export class GpuWorld{
     map.width=map.height=1;
     const tenants=d.createTexture({size:[33,4096],format:'rgba8uint',
       usage:GPUTextureUsage.COPY_DST|GPUTextureUsage.TEXTURE_BINDING});
-    if(W.tenantLayout)d.queue.writeTexture({texture:tenants},W.tenantLayout,{bytesPerRow:132},[33,4096]);
+    this.rooms=shopMaps(d,!!this.app.q.pixels,W.rooms.n);
+    if(W.tenantLayout)d.queue.writeTexture({texture:tenants},roomTenants(W.tenantLayout,W.rooms.L),{bytesPerRow:132},[33,4096]);
     const sky=this.scattering.image;
     this.skyTable=d.createTexture({size:[sky.width,sky.height],format:'rgba16float',
       usage:GPUTextureUsage.COPY_DST|GPUTextureUsage.TEXTURE_BINDING});
@@ -332,7 +443,9 @@ export class GpuWorld{
       {binding:8,resource:this.materials.texture.createView({dimension:'2d-array'})},
       {binding:9,resource:d.createSampler({magFilter:'linear',minFilter:'linear',mipmapFilter:'linear',
         addressModeU:'repeat',addressModeV:'repeat'})},
-      {binding:10,resource:this.skyTable.createView()},{binding:11,resource:tenants.createView()}
+      {binding:10,resource:this.skyTable.createView()},{binding:11,resource:tenants.createView()},
+      {binding:12,resource:this.rooms.texture.createView({dimension:'2d-array'})},
+      {binding:13,resource:{buffer:this.grass}}
     ]});
     const blank=d.createTexture({size:[1,1],format:'rgba8unorm',usage:imageUsage()});
     d.queue.writeTexture({texture:blank},new Uint8Array([255,255,255,255]),{},[1,1]);
@@ -379,9 +492,15 @@ export class GpuWorld{
       this.d.queue.writeBuffer(entry.v,0,vertices(o,k));
       entry.pv=pv;entry.uv=uv;entry.nv=nv;entry.cv=cv;
     }
-    if(g.index && (entry.index!==g.index||entry.iv!==g.index.version)){
+    const partition=k===3 && g.index?.count>=3000 && !o.isInstancedMesh &&
+      g.drawRange.start===0 && g.drawRange.count>=g.index.count && o.matrixWorld.equals(identityMatrix);
+    if(g.index && (entry.index!==g.index||entry.iv!==g.index.version||
+        entry.partition!==partition||(partition && entry.boundsVersion!==pv))){
       entry.i?.destroy();
-      const data=g.index.array;
+      const split=partition?buildFacadeCells(a.position,g.index.array):null;
+      const data=split?.data??g.index.array;
+      entry.cells=split?.cells;
+      entry.partition=partition;entry.boundsVersion=pv;
       entry.i=this.buffer(data,GPUBufferUsage.INDEX);
       entry.type=data.BYTES_PER_ELEMENT===4?'uint32':'uint16';
       entry.index=g.index;entry.iv=g.index.version;
@@ -443,11 +562,24 @@ export class GpuWorld{
     const list=this.frameList,a=this.data,model=new T.Matrix4();
     list.length=0;this.poseOffsets.clear();
     let offset=0,treeBatch;
+    this.grassCount=0;
     scene.traverseVisible(o=>{
       if(!o.isMesh||!camera.layers.test(o.layers)||!o.material?.visible||Array.isArray(o.material))return;
       const m=o.material,g=o.geometry,attr=g.attributes;
       if(!attr.position?.array || !attr.position.count || (m.isShaderMaterial && !o.userData.groundPatch) || !m.colorWrite)return;
       const key=m.customProgramCacheKey?.()||'',k=o.userData.groundPatch||kind(key);
+      if(key==='grass'){
+        if(G.uSnow.value>.82 || !g.instanceCount)return;
+        const count=visibleGrass(attr.a0.array,Math.min(g.instanceCount,attr.a0.count),camera.position,
+          this.app.q.pixels?15:24,this.frustum,this.bounds,this.blades,this.rings);
+        if(count){
+          this.grassCount=count;
+          this.d.queue.writeBuffer(this.grass,0,this.blades.buffer,0,count*16);
+          list.push({shadow:false,mesh:this.geometry(o,14),map:this.blank,size:g.index.count,
+            start:0,count,offset:8388608,alpha:false,order:6});
+        }
+        return;
+      }
       if(skip.has(key)||g.isInstancedBufferGeometry&&k!==1&&k!==10)return;
       const count=o.isInstancedMesh?o.count:k===1?g.instanceCount:k===10?Math.min(g.instanceCount,attr.a0.count):1;
       if(!count)return;
@@ -490,7 +622,7 @@ export class GpuWorld{
       const size=Math.min(g.drawRange.count,(g.index?.count??attr.position.count)-start);
       if(size<3)return;
       const twig=k===7 && G.uSeason.value.w>.5 && m.userData.winter;
-      const mesh=this.geometry(o,k),map=this.texture(twig||m.userData.plate||o.userData.signTexture?.value||m.map);
+      const mesh=this.geometry(o,k),map=this.texture(k===15?W.yard?.uS?.value:twig||m.userData.plate||o.userData.signTexture?.value||m.map);
       const col=colours[key]?tint.setHex(colours[key]):m.color;
       const color=o.instanceColor,matrices=o.instanceMatrix?.array;
       const identity=matrices && o.matrixWorld.equals(identityMatrix);
@@ -604,6 +736,8 @@ export class GpuWorld{
     G.uSunCol.value.toArray(u,156);u[159]=G.uClr.value;
     G.uFogB.value.toArray(u,160);u[163]=G.uTwi.value;
     G.uSeason.value.toArray(u,164);
+    u[170]=shopLights(W,c.position,G.uNight.value,app.q.pixels?4:8,this.shopUniforms);
+    u[168]=this.rooms.mask;u[169]=app.q.pixels?15:24;
     u.set(this.materials.ready,152);
     u[155]=1/(canvas.height*c.projectionMatrix.elements[5]*.5);
     u.set([+resolve,exp,app.final.uniforms.uHurt.value,app.final.uniforms.uWarm.value],80);
@@ -649,6 +783,10 @@ export class GpuWorld{
       shadows.setVertexBuffer(0,mesh.v);
       if(mesh.i){
         shadows.setIndexBuffer(mesh.i,mesh.type);
+        if(mesh.cells){
+          const stats=drawFacade(shadows,mesh.cells,this.lightFrustum,offset);
+          draws+=stats.calls;shadowTriangles+=stats.tri;continue;
+        }
         shadows.drawIndexed(size,count,start,0,offset);
       }else shadows.draw(size,count,start,offset);
       draws++;shadowTriangles+=size*count/3;
@@ -674,6 +812,10 @@ export class GpuWorld{
       pass.setVertexBuffer(0,mesh.v);
       if(mesh.i){
         pass.setIndexBuffer(mesh.i,mesh.type);
+        if(mesh.cells){
+          const stats=drawFacade(pass,mesh.cells,this.frustum,offset);
+          calls+=stats.calls-1;triangles+=stats.tri;continue;
+        }
         pass.drawIndexed(size,count,start,0,offset);
       }else pass.draw(size,count,start,offset);
       triangles+=size*count/3;
@@ -694,7 +836,7 @@ export class GpuWorld{
     this.inFlight++;
     const finished=()=>{this.inFlight--;};
     d.queue.onSubmittedWorkDone().then(finished,finished);
-    this.stats={upload:this.transfer,shadow:refresh,calls:calls+1+draws,triangles:triangles+shadowTriangles};
+    this.stats={upload:this.transfer+16*this.grassCount,shadow:refresh,calls:calls+1+draws,triangles:triangles+shadowTriangles};
     Object.assign(this.info.render,this.stats);
     this.info.memory.geometries=this.cache.size;
     this.info.memory.textures=this.textures.size;

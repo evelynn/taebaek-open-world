@@ -13,6 +13,14 @@
 
 ![태백의 아침](previews/dawn.jpg)
 
+## v1.15.0 · 광장로 상점의 낮과 밤
+
+[WebGPU로 플레이](https://evelynn.github.io/taebaek-open-world/?renderer=webgpu) · [같은 자리에서 본 변경 전후와 렌더링 비용](WEBGPU.md)
+
+해가 지면 영업 중인 상점의 빛이 보도와 차체에 닿습니다. 유리창 앞을 걸으면 진열대 뒤로 식당의 탁자, 메뉴판과 안쪽 벽이 보입니다. 가까운 풀잎은 바람에 흔들리고 가로수 줄기에는 수피의 결이 드러납니다.
+
+![광장로 저녁 풍경](previews/shops/evening.jpg)
+
 ## v1.14.0 · 상가 입면과 계절별 식생, 가로수 그림자
 
 [WebGPU로 시작](https://evelynn.github.io/taebaek-open-world/?renderer=webgpu) · [WebGL 2로 시작](https://evelynn.github.io/taebaek-open-world/?renderer=webgl)
