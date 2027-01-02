@@ -110,10 +110,17 @@ export class CloseTyres extends THREE.InstancedMesh {
     this.local=new THREE.Matrix4();
     this.probe=new THREE.Sphere();
   }
-  put(matrix,k,cp,fr,small){
+  put(matrix,k,cp,fr,small,body,side){
     const e=matrix.elements;
     const d=(cp.x-e[12])**2+(cp.y-e[13])**2+(cp.z-e[14])**2;
     if(d>7.5**2)return;
+    // Only the chassis can hide a tread. The steering angle of an isolated
+    // wheel cannot tell us which side of the vehicle faces the camera.
+    if(body){
+      const b=body.elements;
+      const across=b[0]*(cp.x-b[12])+b[1]*(cp.y-b[13])+b[2]*(cp.z-b[14]);
+      if(across*side<-.36*Math.sqrt(d))return;
+    }
     this.probe.center.setFromMatrixPosition(matrix);
     this.probe.radius=.54;
     if(!fr.intersectsSphere(this.probe))return;

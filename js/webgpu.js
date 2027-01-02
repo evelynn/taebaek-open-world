@@ -1,3 +1,4 @@
+import { surfaceMaps } from './surfaceMaps.js';
 import { GpuPost } from './gpuPost.js';
 // Native 3D renderer. Keep Three.js for simulation, culling and source assets.
 // No WebGL colour buffer or pixel readback is used to render this view.
@@ -37,10 +38,13 @@ export function rigData(a){
   return data;
 }
 const blend={color:{srcFactor:'src-alpha',dstFactor:'one-minus-src-alpha'},
-  alpha:{srcFactor:'one',dstFactor:'one-minus-src-alpha'}};
+  // Alpha stores the opaque reflection mask. Blended shadows and rain
+  // should attenuate it, not introduce shiny patches on dry ground.
+  alpha:{srcFactor:'zero',dstFactor:'one-minus-src-alpha'}};
 const vec=new T.Vector3(),normal=new T.Vector3();
 const kinds={terrain:1,far:2,farS:2,facade:3,carbody:4,carwheel:5,walk:6,fern:7,rsign2:9,imp:10};
-const skip=new Set(['grass','blob','shadow']);
+// farS shares the mountain surface. Its displacement is WebGL-only.
+const skip=new Set(['grass','blob','shadow','farS']);
 const colours={soil:0x706454,gutter:0x756f66,rwall:0x958e83,redkerb:0xa24c41,
   turf:0x55742a,polec:0x9c9996,wall1:0xa19383,weldmesh:0x475054,lotpath:0x84786d};
 const tint=new T.Color(),identityMatrix=new T.Matrix4();
@@ -70,12 +74,22 @@ export function vertices(o,k){
     }else u[b+16]=u[b+17]=u[b+18]=255;
     u[b+19]=255;
     if(uv){f[j+5]=uv.getX(i);f[j+6]=uv.getY(i);}
-    if(k===9)f[j+7]=a.aT.getX(i);
+    if(k===6 && a.aK){
+      f[j+7]=a.aK.getX(i);f[j+8]=a.aK.getY(i);
+    }else if(k===9)f[j+7]=a.aT.getX(i);
     else if(k===3 && a.aS && a.aV){
       f[j+7]=a.aS.getX(i);f[j+8]=a.aV.getX(i)/256;
       f[j+9]=a.aV.getY(i)/256;f[j+10]=Math.floor(a.aS.getZ(i)/1000+.004);
     }else if(k===4||k===5){
       f[j+7]=a.aPt.getX(i);f[j+8]=a.aAo?.getX(i)??1;
+      if(k===4){
+        f[j+9]=vec.y;f[j+10]=vec.z;
+        if(Math.round(f[j+7])===12){
+          const rear=vec.z<0;
+          f[j+5]=.5+(rear?-1:1)*vec.x/.52;
+          f[j+6]=.5+(vec.y-o.material.userData.plateHeight[+rear])/.11;
+        }
+      }
     }
   }
   return buf;
@@ -126,7 +140,7 @@ export class GpuWorld{
     this.ctx.configure({device:d,format:this.format,alphaMode:'opaque'});
     this.cache=new Map();this.textures=new Map();
     this.data=new Float32Array(MAX*itemSize);
-    this.uniforms=new Float32Array(152);
+    this.uniforms=new Float32Array(164);
     this.sun=new T.OrthographicCamera(-40,40,40,-40,.2,280);
     this.focus=new T.Vector3();
     this.lightFrustum=new T.Frustum();this.lightVP=new T.Matrix4();
@@ -154,6 +168,7 @@ export class GpuWorld{
   dispose(){
     if(this.stopped)return;
     this.stopped=true;
+    this.materials?.dispose();
     this.post?.dispose();
     this.canvas.remove();this.ctx.unconfigure();
     this.domElement?.classList.remove('gpu-source');
@@ -170,7 +185,9 @@ export class GpuWorld{
       {binding:2,visibility:V|F,texture:{sampleType:'unfilterable-float'}},
       {binding:3,visibility:F,sampler:{}},{binding:4,visibility:F,texture:{}},{binding:5,visibility:F,texture:{}},
       {binding:6,visibility:V,buffer:{type:'read-only-storage'}},
-      {binding:7,visibility:F,texture:{}}
+      {binding:7,visibility:F,texture:{}},
+      {binding:8,visibility:F,texture:{viewDimension:'2d-array'}},
+      {binding:9,visibility:F,sampler:{}},{binding:10,visibility:F,texture:{}}
     ]});
     const tex=this.tex=d.createBindGroupLayout({entries:[{binding:0,visibility:F,texture:{}}]});
     const lighting=d.createBindGroupLayout({entries:[
@@ -210,6 +227,7 @@ export class GpuWorld{
     this.post=new GpuPost(this);
     [this.direct,this.linear,this.shadowPipeline,this.skinShadow]=await Promise.all([
       variants(this.format),variants('rgba16float'),makeDepth(false),makeDepth(true),this.post.init()]);
+    this.materials=surfaceMaps(d,!!this.app.q.pixels);
   }
   setup(){
     const d=this.d;
@@ -234,6 +252,9 @@ export class GpuWorld{
     d.queue.writeTexture({texture:h},W.H,{bytesPerRow:W.nx*4},[W.nx,W.nz]);
     const map=streetMap(d),roads=this.upload(map,false);
     map.width=map.height=1;
+    const sky=this.scattering.image;
+    this.skyTable=d.createTexture({size:[sky.width,sky.height],format:'rgba16float',
+      usage:GPUTextureUsage.COPY_DST|GPUTextureUsage.TEXTURE_BINDING});
     const lamps=G.uLampT.value.image;
     this.lamps=d.createTexture({size:[lamps.width,lamps.height],format:'rgba16float',
       usage:GPUTextureUsage.COPY_DST|GPUTextureUsage.TEXTURE_BINDING});
@@ -244,7 +265,11 @@ export class GpuWorld{
       {binding:0,resource:{buffer:this.scene}},{binding:1,resource:{buffer:this.items}},
       {binding:2,resource:h.createView()},
       {binding:3,resource:d.createSampler({magFilter:'linear',minFilter:'linear',addressModeU:'repeat',addressModeV:'repeat'})},
-      {binding:4,resource:roads.createView()},{binding:5,resource:cover.createView()},{binding:6,resource:{buffer:forest}},{binding:7,resource:this.lamps.createView()}
+      {binding:4,resource:roads.createView()},{binding:5,resource:cover.createView()},{binding:6,resource:{buffer:forest}},{binding:7,resource:this.lamps.createView()},
+      {binding:8,resource:this.materials.texture.createView({dimension:'2d-array'})},
+      {binding:9,resource:d.createSampler({magFilter:'linear',minFilter:'linear',mipmapFilter:'linear',
+        addressModeU:'repeat',addressModeV:'repeat'})},
+      {binding:10,resource:this.skyTable.createView()}
     ]});
     const blank=d.createTexture({size:[1,1],format:'rgba8unorm',usage:imageUsage()});
     d.queue.writeTexture({texture:blank},new Uint8Array([255,255,255,255]),{},[1,1]);
@@ -312,20 +337,32 @@ export class GpuWorld{
   collect(scene,camera,refresh){
     const list=this.frameList,a=this.data,model=new T.Matrix4();
     list.length=0;this.poseOffsets.clear();
-    let offset=0;
+    let offset=0,treeBatch;
     scene.traverseVisible(o=>{
       if(!o.isMesh||!camera.layers.test(o.layers)||!o.material?.visible||Array.isArray(o.material))return;
       const m=o.material,g=o.geometry,attr=g.attributes;
-      if(!attr.position?.array || !attr.position.count || m.isShaderMaterial || !m.colorWrite)return;
-      const key=m.customProgramCacheKey?.()||'',k=kind(key);
+      if(!attr.position?.array || !attr.position.count || (m.isShaderMaterial && !o.userData.groundPatch) || !m.colorWrite)return;
+      const key=m.customProgramCacheKey?.()||'',k=o.userData.groundPatch||kind(key);
       if(skip.has(key)||g.isInstancedBufferGeometry&&k!==1&&k!==10)return;
       const count=o.isInstancedMesh?o.count:k===1?g.instanceCount:k===10?Math.min(g.instanceCount,attr.a0.count):1;
       if(!count || o.frustumCulled&&!this.frustum.intersectsObject(o))return;
       if(k===10){
         const start=this.treeOffsets.get(g);
-        if(start!==undefined)list.push({shadow:false,mesh:this.geometry(o,k),map:this.blank,
-          size:6,start:0,count,offset:MAX+start,alpha:false,order:5});
+        if(start===undefined)return;
+        // Visible neighbours reference one continuous run of the static buffer.
+        if(treeBatch && treeBatch.offset+treeBatch.count===MAX+start)treeBatch.count+=count;
+        else{
+          treeBatch={shadow:false,mesh:this.geometry(this.treePlane??=o,k),map:this.blank,
+            size:6,start:0,count,offset:MAX+start,alpha:false,order:5};
+          list.push(treeBatch);
+        }
         return;
+      }
+      if(key==='hikerMultiView'){
+        const actor=this.bounds;
+        actor.center.setFromMatrixPosition(o.matrixWorld);actor.center.y+=.8;
+        actor.radius=2.6;
+        if(!this.frustum.intersectsSphere(actor) && !(refresh && this.lightFrustum.intersectsSphere(actor)))return;
       }
       let pose;
       if(o.isSkinnedMesh){
@@ -345,7 +382,7 @@ export class GpuWorld{
       const start=g.drawRange.start;
       const size=Math.min(g.drawRange.count,(g.index?.count??attr.position.count)-start);
       if(size<3)return;
-      const mesh=this.geometry(o,k),map=this.texture(o.userData.signTexture?.value??m.map);
+      const mesh=this.geometry(o,k),map=this.texture(m.userData.plate??o.userData.signTexture?.value??m.map);
       const col=colours[key]?tint.setHex(colours[key]):m.color;
       const color=o.instanceColor,matrices=o.instanceMatrix?.array;
       const identity=matrices && o.matrixWorld.equals(identityMatrix);
@@ -354,7 +391,7 @@ export class GpuWorld{
       const shadow=k!==1 && k!==2 && k!==7 && !m.transparent && o.name!=='close-tyres' && (o.castShadow || k===3 || k===4 || k===5 || o.isSkinnedMesh);
       // Pack visible instances first. Off-screen casters only need a slot
       // during depth updates and never run through the main colour pass.
-      const cull=matrices && count>1 && size>=36 && k!==7;
+      const cull=matrices && count>1 && size>=36;
       if(cull && !g.boundingSphere)g.computeBoundingSphere();
       let visible=0,hidden=0;
       for(let i=0;i<count;i++){
@@ -363,7 +400,7 @@ export class GpuWorld{
           model.fromArray(matrices,i*16);
           if(!identity)model.premultiply(o.matrixWorld);
           const sphere=this.bounds.copy(g.boundingSphere).applyMatrix4(model);
-          sphere.radius+=.35;
+          sphere.radius+=k===7?1.5:.35;
           show=this.frustum.intersectsSphere(sphere);
           if(!show && !(shadow && refresh && this.lightFrustum.intersectsSphere(sphere)))continue;
         }
@@ -381,6 +418,15 @@ export class GpuWorld{
         a[j+18]=(col?.b??1)*(color?.getZ(i)??1);
         a[j+19]=m.opacity;
         a[j+20]=k;a[j+21]=k===9?(map===this.blank?0:.02):m.alphaTest||0;
+        if(k===4){
+          const id=attr.aC.getY(i),type=m.userData.vehicleKind;
+          a[j+21]=type===2?112+Math.floor(id*11.99):
+            (attr.aC.getZ(i)%4>1.5||type>2)?124+Math.floor(id*3.99):Math.floor(id*111.99);
+        }
+        if(k===12){
+          const v=attr.aTyres;
+          a[j+16]=v.getX(i);a[j+17]=v.getY(i);a[j+18]=v.getZ(i);a[j+19]=v.getW(i);
+        }
         a[j+22]=rough;
         a[j+23]=pose??(k===4?attr.aC.getX(i):emit);
       }
@@ -388,7 +434,8 @@ export class GpuWorld{
       if(hidden && visible+hidden<count){
         a.copyWithin((offset+visible)*itemSize,(offset+count-hidden)*itemSize,(offset+count)*itemSize);
       }
-      list.push({shadow,mesh,map,size,start,count:visible,casters:visible+hidden,offset,alpha:m.transparent,order:o.renderOrder});
+      const casts=shadow && refresh && (matrices || o.isSkinnedMesh || !o.frustumCulled || this.lightFrustum.intersectsObject(o));
+      list.push({shadow:casts,mesh,map,size,start,count:visible,casters:visible+hidden,offset,alpha:m.transparent,order:o.renderOrder});
       offset+=visible+hidden;
     });
     this.transfer=offset*itemSize*4;
@@ -438,6 +485,15 @@ export class GpuWorld{
       G.uCarRange.value[i].toArray(u,108+12*i);
     }
     u.set([G.uWind.value,G.uFogD.value.y,G.uFogD.value.z,+(!!app.q.ao||!!app.q.bloom)],148);
+    if(this.skyVersion!==this.scattering.version){
+      const {data,width,height}=this.scattering.image;
+      d.queue.writeTexture({texture:this.skyTable},data,{bytesPerRow:width*8},[width,height]);
+      this.skyVersion=this.scattering.version;
+    }
+    G.uSunCol.value.toArray(u,156);u[159]=G.uClr.value;
+    G.uFogB.value.toArray(u,160);u[163]=G.uTwi.value;
+    u.set(this.materials.ready,152);
+    u[155]=1/(canvas.height*c.projectionMatrix.elements[5]*.5);
     u.set([+resolve,exp,app.final.uniforms.uHurt.value,app.final.uniforms.uWarm.value],80);
     u.set(vp.elements,0);mat4.inverse(vp.elements,u.subarray(16,32));
     c.position.toArray(u,32);u[35]=G.uNight.value;

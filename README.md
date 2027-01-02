@@ -13,9 +13,11 @@
 
 ![태백의 아침](previews/dawn.jpg)
 
-## v1.12.0 · WebGPU 독립 렌더링과 성능 개선
+## v1.13.0 · 도로와 건물의 표면, 차량 반사와 대기광
 
 [WebGPU로 시작](https://evelynn.github.io/taebaek-open-world/?renderer=webgpu) · [WebGL 2로 시작](https://evelynn.github.io/taebaek-open-world/?renderer=webgl)
+
+WebGPU 모드에서 아스팔트와 보도블록, 건물 외벽에 촬영한 재질 데이터를 적용했습니다. 태백의 시각과 날씨에 따라 차체의 반사와 산 능선의 안개 색이 바뀝니다. 차량 아래와 사람 발밑의 접촉 그림자도 표시됩니다.
 
 **Esc → 설정 → 3D 렌더러**에서 전환할 수 있습니다. WebGPU 선택 시 WebGL 초기화를 생략하고 캐릭터 관절 변형, 그림자, 반사와 HDR 출력을 같은 장치에서 처리합니다. **F3**에서 실행 중인 렌더러, 해상도, 그리기 호출과 삼각형 수를 확인하세요. 실내·식생 등 일부 효과의 차이와 기기 호환성을 고려해 첫 실행 기본값은 WebGL 2입니다.
 

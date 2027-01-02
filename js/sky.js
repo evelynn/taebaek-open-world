@@ -74,6 +74,7 @@ export class Sky {
     const c = this.sun.shadow.camera; c.near = 1; c.far = 700; this.sun.shadow.bias = -.00012; this.sun.shadow.normalBias = .045;
     this.hemi = new THREE.HemisphereLight(0x9db4d0, 0x5c5346, 0); scene.add(this.hemi);
     this.N = width; this.Mr = 32; this.lut = new Uint16Array(this.N * this.Mr * 4); this.lutTex = new THREE.DataTexture(this.lut, this.N, this.Mr, THREE.RGBAFormat, THREE.HalfFloatType); this.lutTex.wrapS = THREE.RepeatWrapping; this.lutTex.magFilter = this.lutTex.minFilter = THREE.LinearFilter;
+    if(renderer.isNativeGPU) renderer.scattering=this.lutTex;
     this.U = { uSamples:{value:44}, uFrm: G.uFrm, uLut: { value: this.lutTex }, uCloud: G.uCloud, uDisk: { value: 1 }, uMoon: { value: new V3() }, uStars: { value: 0 }, uCloudCol: { value: new THREE.Color() }, uCloudSh: { value: new THREE.Color() }, uGroundC: { value: new THREE.Color(.1, .1, .1) } };
     const mk = env => new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: !env, fog: false, toneMapped: false, uniforms: { ...G, ...this.U, uDisk: { value: env ? 0 : 1 } },
       vertexShader: `varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.); gl_Position=p.xyww; }`,

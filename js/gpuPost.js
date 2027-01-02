@@ -69,22 +69,32 @@ fn lensOffset(uv:vec2f)->vec2f{
   return f*(1.-smoothstep(.008,.045,dot(f,f)))*step(seed, .52*v.lens.x)*.061;
 }
 fn reflected(uv:vec2f,p:vec3f,z:f32,c:vec3f,strength:f32)->vec3f{
-  let dx=uv+vec2f(v.size.z,0.);
-  let dy=uv+vec2f(0.,v.size.w);
+  let dx=uv+vec2f(2.*v.size.z,0.);
+  let dy=uv+vec2f(0.,2.*v.size.w);
   let a=position(dx,depth(dx))-p;
   let b=position(dy,depth(dy))-p;
+  // Avoid rays leaving silhouettes. A wider footprint reduces depth
+  // quantisation on oblique panes without blurring the scene colour.
+  let limit=.08+.015*z;
+  if(max(length(a),length(b))>limit){return c;}
   let n=normalize(cross(b,a)+vec3f(.00000001));
   let r=reflect(normalize(p-v.eye.xyz),n);
+  let floorWeight=smoothstep(.46,.88,abs(n.y));
+  let weight=strength*mix(.31,1.,floorWeight);
+  if(weight<.048){return c;}
+  let taps=select(7,11,floorWeight>.5);
   var stepSize=.17+.012*z;
   var travel=stepSize;
-  for(var i=0;i<12;i++){
+  for(var i=0;i<taps;i++){
     let h=v.vp*vec4f(p+r*travel,1.);
     let t=project(h);
     if(h.w<=0. || !inside(t)){break;}
     let dz=h.w-distanceZ(depth(t));
     if(dz>.012 && dz<stepSize*1.6 && distance(t,uv)>.005){
       let fade=smoothstep(0.,.115,min(min(t.x,t.y),min(1.-t.x,1.-t.y)));
-      return mix(c,color(t),fade*strength*(1.-f32(i)*.055));
+      let confidence=(1.-smoothstep(.24,1.6,dz/stepSize))*smoothstep(.004,.035,distance(t,uv));
+      let hit=min(color(t),c*3.+vec3f(.52));
+      return mix(c,hit,fade*weight*confidence*(1.-f32(i)*.055));
     }
     stepSize*=1.45;travel+=stepSize;
   }

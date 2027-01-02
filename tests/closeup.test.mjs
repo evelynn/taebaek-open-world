@@ -53,6 +53,16 @@ test('tyre batch is bounded and rejects distant or invisible wheels',()=>{
   assert.equal(batch.castShadow,false);
 });
 
+test('chassis hides far-side treads but keeps both sides at a head-on angle',()=>{
+  const batch=new CloseTyres(new T.MeshBasicMaterial()),body=new T.Matrix4();
+  const fr={intersectsSphere:()=>true},m=new T.Matrix4();
+  for(const camera of [new T.Vector3(4,1,0),new T.Vector3(0,1,4)]){
+    batch.count=0;
+    for(const side of [-1,1])batch.put(m.makeTranslation(side,0,0),'suv',camera,fr,true,body,side);
+    assert.equal(batch.count,camera.x?1:2);
+  }
+});
+
 const {windowKit,shopKit,doorKit,apartmentWindows,planFacade,FacadeParts}=await import('../js/facadeParts.js');
 const { openings }=await import('../js/trim.js');
 const { W }=await import('../js/world.js');
